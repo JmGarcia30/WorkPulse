@@ -1,0 +1,46 @@
+{
+  "checkedAt": "2026-11-16T15:24:39.405Z",
+  "results": [
+    {
+      "name": "prisma-validation",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "typescript",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "targeted-eslint",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "recruitment-functional",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "candidate-security",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "hiring-policy",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "payroll-bir",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "ess-rbac",
+      "passed": true,
+      "exitCode": 0
+    }
+  ],
+  "productionAccessed": false
+}

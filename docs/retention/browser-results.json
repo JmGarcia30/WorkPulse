@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "Normal HR password login and persisted tenant-bound session",
+    "HR configuration renders and real Server Action persists approved revision and audit",
+    "Four-section public form, required acknowledgment, notice link and mobile layout",
+    "Browser acknowledgment submission reaches real action/database and renders neutral receipt",
+    "Complete published organization notice renders",
+    "Foreign organization notice is rejected on the tenant host",
+    "Hiring manager denied retention page through real session/route guards",
+    "Unapproved organization shows HR/applicant guidance and rejects publication without explicit approval",
+    "Organization Administrator completes first publication with a normal login and attributable audit",
+    "Applications reopen only after explicit approval and preserve that organization notice and acknowledgment"
+  ],
+  "productionAccessed": false
+}

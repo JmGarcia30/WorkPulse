@@ -7,11 +7,12 @@ import styles from './ApplicationForm.module.css';
 interface ApplicationFormProps {
   job: { id: string; slug: string; title: string };
   org: { slug: string; name: string };
+  privacyNotice: { version: string; body: string } | null;
   error?: string;
   action: (formData: FormData) => Promise<void>;
 }
 
-export function ApplicationForm({ job, org, error: serverError, action }: ApplicationFormProps) {
+export function ApplicationForm({ job, org, privacyNotice, error: serverError, action }: ApplicationFormProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -92,8 +93,19 @@ export function ApplicationForm({ job, org, error: serverError, action }: Applic
       </div>}
       {fileError && <p id="resume-error" role="alert" className={styles.error}>{fileError}</p>}
     </fieldset>
+    <fieldset className={styles.section} disabled={isSubmitting}>
+      <legend className={styles.legend}>4. Data Privacy and Retention</legend>
+      <p className={styles.hint}>{org.name} collects and processes your application and documents to assess your suitability and communicate with you. Access is restricted to authorized personnel. Retention depends on application outcome, employment links and preservation obligations. Records are reviewed under the organization&apos;s approved policy; review dates do not automatically delete records.</p>
+      {privacyNotice ? <>
+        <details><summary className={styles.label}>Read the privacy notice (version {privacyNotice.version})</summary><p className={styles.hint + ' whitespace-pre-wrap'}>{privacyNotice.body}</p></details>
+        <a href={`/careers/${org.slug}/privacy`} target="_blank" rel="noopener noreferrer" className={styles.back}>Complete organization Data Privacy Notice (opens a new tab)</a>
+        <input type="hidden" name="privacyNoticeVersion" value={privacyNotice.version} />
+        <label className={styles.hint}><input type="checkbox" name="privacyAcknowledgment" value="acknowledged" required /> I acknowledge that I have read {org.name}&apos;s Data Privacy Notice, version {privacyNotice.version}. *</label>
+        <p className={styles.hint}>This acknowledgment is separate from consent to optional processing. It does not authorize talent pooling or marketing.</p>
+      </> : <p role="status" className={styles.error}>Applications are temporarily unavailable while {org.name} publishes its approved Data Privacy Notice. Please contact the hiring organization.</p>}
+    </fieldset>
     <div>
-      <button type="submit" disabled={isSubmitting || !!fileError} className={styles.submit}>
+      <button type="submit" disabled={isSubmitting || !!fileError || !privacyNotice} className={styles.submit}>
         {isSubmitting ? <><Loader2 className="animate-spin" size={18} aria-hidden="true" />Submitting application...</> : <>Submit Application<Send size={18} aria-hidden="true" /></>}
       </button>
       <p className={styles.hint}>Your application will be sent to {org.name}. Check your email after submitting to complete verification.</p>

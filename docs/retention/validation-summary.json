@@ -1,0 +1,40 @@
+{
+  "checkedAt": "2026-11-16T15:27:18.436Z",
+  "worktree": "G:\\CAPSTONE\\WorkPulse-retention",
+  "branch": "revision/data-retention-review",
+  "base": "a262eba",
+  "prismaValidate": "passed",
+  "typeScript": "passed",
+  "changedFileEslint": "passed",
+  "productionBuild": "passed",
+  "retentionIntegrationGroups": 13,
+  "browserGroups": 10,
+  "recruitmentFunctionalGroups": 63,
+  "candidateSecurity": "passed",
+  "hiringPolicy": "passed",
+  "payrollBirTests": 56,
+  "payrollEssAssertions": 28,
+  "essReturnRbac": "passed",
+  "diffCheck": "passed",
+  "remainingTestFailures": [],
+  "localTestPorts": [
+    {
+      "port": 55432,
+      "listening": false
+    },
+    {
+      "port": 3139,
+      "listening": false
+    },
+    {
+      "port": 9249,
+      "listening": false
+    }
+  ],
+  "originalWorkingTreeStatus": "?? workpulse-panel-video/",
+  "productionDatabaseAccessed": false,
+  "pushed": false,
+  "merged": false,
+  "deployed": false,
+  "revision2Started": false
+}

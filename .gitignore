@@ -45,3 +45,6 @@ workpulse-rehearsal.env
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Disposable retention validation tools and local database
+/.retention-local/

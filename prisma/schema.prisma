@@ -750,6 +750,8 @@ model Organization {
   hiringDocumentRequirements Json?
   probationPolicy      Json?
   resignationPolicy    Json?
+  retentionPolicy      RetentionPolicy?
+  retentionEvents      RetentionEvent[]
   finalPayPolicy       Json?
   finalPays            EmployeeFinalPay[]
   finalPayAudits       EmployeeFinalPayAudit[]
@@ -800,6 +802,7 @@ model Organization {
 }
 
 model User {
+  retentionEvents RetentionEvent[]
   subscriptionRequests SubscriptionRequest[]
   passwordResets StaffPasswordReset[]
   staffSessions StaffSession[]
@@ -1040,6 +1043,9 @@ model Application {
   jobId       String
   applicantId String
   status      ApplicationStatus @default(APPLIED)
+  privacyNoticeVersion String?
+  privacyAcknowledgedAt DateTime?
+  privacyNoticeSnapshot String? @db.Text
   coverLetter String            @db.Text
   appliedAt   DateTime          @default(now())
   archivedAt DateTime?
@@ -2408,4 +2414,35 @@ model SubscriptionRequest {
 
   @@index([organizationId, createdAt])
   @@index([status, createdAt])
+}
+
+// No defaults activate proposed periods. Every publication is explicitly approved.
+model RetentionPolicy {
+  organizationId String @id
+  version Int
+  noticeVersion String
+  noticeBody String @db.Text
+  periods Json
+  approvalReference String @db.Text
+  approvedAt DateTime
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+// Append-only through the service. Reviews never remove records from the queue.
+// Target identifiers are validated within the actor's tenant before each append.
+model RetentionEvent {
+  id String @id @default(cuid())
+  organizationId String
+  actorUserId String
+  action String
+  targetType String
+  targetId String
+  policyVersion Int?
+  reason String @db.Text
+  snapshot Json
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorUserId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, targetType, targetId, createdAt])
 }

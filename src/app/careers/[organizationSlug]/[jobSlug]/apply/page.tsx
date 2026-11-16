@@ -76,6 +76,7 @@ export default async function ApplyPage({ params, searchParams }: ApplyPageProps
     notFound();
   }
 
+  const privacyPolicy = await prisma.retentionPolicy.findUnique({ where: { organizationId: org.id }, select: { noticeVersion: true, noticeBody: true } });
   const branding = await getOrganizationBranding(org.id);
   if (!branding) notFound();
 
@@ -164,6 +165,7 @@ export default async function ApplyPage({ params, searchParams }: ApplyPageProps
         <ApplicationForm
           job={{ id: job.id, slug: job.slug, title: job.title }}
           org={{ slug: organizationSlug, name: org.name }}
+          privacyNotice={privacyPolicy ? { version: privacyPolicy.noticeVersion, body: privacyPolicy.noticeBody } : null}
           error={error}
           action={submitApplicationAction}
         />

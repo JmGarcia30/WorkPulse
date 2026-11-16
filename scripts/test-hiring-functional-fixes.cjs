@@ -6,6 +6,8 @@ require('tsx/cjs');
 const originalLoad = Module._load;
 let db, session;
 Module._load = function (name, parent, main) {
+  // Next.js replaces this compile-time boundary; the standalone runner supplies it.
+  if (name === 'server-only') return {};
   if (name === '@/lib/db/prisma') return { prisma: new Proxy({}, { get: (_, key) => db[key] }) };
   if (name === '@/lib/auth/session') return { getSession: async () => session };
   if (name === './document-access') return { getDocumentStaffContext: async () => session };
@@ -158,13 +160,34 @@ function stored(source = ready()) {
 }
 session = { userId: 'hr', name: 'Synthetic HR', email: 'hr@fixture.invalid', organizationId: 'org', role: 'HR_ADMIN' };
 const actor = () => ({ ...session, id: session.userId });
-let state, version, writes, forceConflict;
+let state, version, writes, forceConflict, registrationLocks;
 function setup(source = stored()) {
-  state = structuredClone(source); version = 0; writes = 0; forceConflict = false;
+  state = structuredClone(source); version = 0; writes = 0; forceConflict = false; registrationLocks = 0;
   db = {
-    user: { findFirst: async ({ where }) => where.organizationId === session?.organizationId && where.id === session?.userId ? actor() : null },
+    user: { findFirst: async ({ where }) => where.organizationId === session?.organizationId && where.id === session?.userId && (!where.role?.in || where.role.in.includes(session.role)) ? actor() : null },
     application: { findFirst: async ({ where }) => where.id === state.id && where.job.organizationId === state.job.organizationId ? structuredClone(state) : null },
-    employee: { findUnique: async () => null },
+    employee: {
+      findUnique: async () => null,
+      findFirst: async ({ where, select }) => {
+        assert.equal(where.organizationId, 'org');
+        const comparison = where.employeeNumber ?? where.email;
+        assert.equal(comparison.mode, 'insensitive');
+        assert.equal(typeof comparison.equals, 'string');
+        if (where.email) {
+          assert.equal(where.email.equals, state.applicant.email);
+          assert.equal(where.sourceApplicationId, null);
+        }
+        assert.deepEqual(select, { id: true });
+        return null; // No employee-number collision in this fixture.
+      },
+    },
+    $queryRaw: async (strings, ...values) => {
+      assert(Array.isArray(strings.raw), 'Registration lock must use a tagged, parameterized query');
+      assert.equal(strings.join('?'), 'SELECT pg_advisory_xact_lock(hashtextextended(?,0))::text');
+      assert.deepEqual(values, ['employee-registration:org']);
+      registrationLocks++;
+      return [{ pg_advisory_xact_lock: '' }];
+    },
     $transaction: async (operation, options) => {
       assert.equal(options.isolationLevel, Prisma.TransactionIsolationLevel.Serializable);
       const readVersion = version, snapshot = structuredClone(state);
@@ -253,6 +276,7 @@ function setup(source = stored()) {
   check('complete readiness reaches downstream conversion safeguards without writes', () => {});
   const conversionInput = { applicationId: 'app', organizationId: 'org', actorUserId: 'hr', teachingExpectedEndAt: new Date('2027-10-31') };
   const converted = await convertApplicationToEmployee(conversionInput);
+  assert.equal(registrationLocks, 2, 'Conversion and shared employee creation must acquire the tenant registration lock');
   assert.equal(converted.employeeId, 'employee'); assert.equal(state.status, 'HIRED');
   assert.equal(state.history.length, 1); assert.equal(state.history[0].fromStatus, 'OFFER'); assert.equal(state.history[0].toStatus, 'HIRED');
   const conversionWrites = writes;

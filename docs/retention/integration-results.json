@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "checks": [
+    "Additive migration preserves legacy data, rejects partial evidence and never invents acknowledgment",
+    "Calendar boundaries, review thresholds, missing dates, role matrix and employment precedence",
+    "Unapproved organization blocks submissions and persisted role revocation blocks policy publication",
+    "Organization approval, validation, cross-tenant and role denial, version integrity and concurrent policy updates",
+    "Server acknowledgment checks precede upload; submission preserves evidence, documents, checklist, duplicate prevention and shared identity",
+    "Upload validation and notice-publication race reject stale acknowledgment; published versions cannot be reused",
+    "Cross-tenant review denial, legal hold and mandatory preservation, stale-review protection and database-enforced append-only audit",
+    "Read model tenant isolation, overdue queue, hold persistence after review and unauthorized read denial",
+    "Applicant-to-employee conversion, source links, notice evidence, employment preservation, tenant denial and idempotency",
+    "Legacy source-application employment link retains active preservation and linked legal holds without applicantId",
+    "Active employee legal hold preserves employment, recruitment documents and finalized payroll/compensation snapshots",
+    "Closed, active, separated and hired policies use lifecycle evidence; holds propagate to linked rows and release preserves records/documents/employment",
+    "Payroll generation/finalization, HR and ESS payslip parity, tenant/role restrictions and immutable snapshots"
+  ],
+  "database": {
+    "host": "127.0.0.1",
+    "port": 55432,
+    "name": "workpulse_retention_disposable",
+    "productionAccessed": false
+  },
+  "checkedAt": "2026-11-16T15:25:11.371Z"
+}

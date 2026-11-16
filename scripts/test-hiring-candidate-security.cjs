@@ -6,9 +6,10 @@ const original = Module._load, jar = new Map();
 let row, tenant = true, delivery = true, token, sends = 0, options, privateReads = 0, updates = 0, duplicate = false;
 const identity = { id: 'owner', firstName: 'Owner', lastName: 'Fixture', email: 'owner@fixture.invalid', phone: '09000000000' };
 const application = { id: 'app-one', status: 'APPLIED', applicant: identity, job: { category: 'NON_TEACHING', organizationId: 'org-one', organization: { slug: 'fixture', name: 'Fixture' } }, recruitmentDocuments: [] };
-const job = { id: 'job-one', slug: 'fixture-job', status: 'PUBLISHED', category: 'NON_TEACHING', organization: { slug: 'fixture', name: 'Fixture', careersEnabled: true } };
+const job = { organizationId: 'org-one', id: 'job-one', slug: 'fixture-job', status: 'PUBLISHED', category: 'NON_TEACHING', organization: { slug: 'fixture', name: 'Fixture', careersEnabled: true } };
 const db = {
-  job: { findUnique: async () => job },
+  job: { findUnique: async () => job, findFirst: async () => job },
+  retentionPolicy: { findUnique: async () => ({ noticeVersion: 'fixture-1', noticeBody: 'Synthetic approved privacy notice' }) },
   applicant: { findFirst: async () => identity, update: async () => { updates++; throw Error('IDENTITY_UPDATE_FORBIDDEN'); } },
   application: { findFirst: async () => { privateReads++; return application; }, findUnique: async () => duplicate ? application : null, create: async () => application },
   candidateAccess: {
@@ -77,7 +78,7 @@ Module._load = function (name, parent, main) {
   row.sessionExpiresAt = new Date(Date.now() - 1); assert.equal(await access.candidateHasAccess('app-one', 'fixture'), false);
   console.log('PASS successful one-time exchange, secure twenty-four-hour cookie, application/tenant binding, invalid staff fallback, revoked/expired session denial');
   jar.clear(); row = undefined; const submit = require('../src/features/careers/actions.ts').submitApplicationAction;
-  const form = new FormData(); for (const [k, v] of Object.entries({ jobId: 'job-one', organizationSlug: 'fixture', firstName: 'Unverified', lastName: 'Overwrite', email: identity.email, phone: 'attacker-phone', coverLetter: 'Fixture' })) form.set(k, v);
+  const form = new FormData(); for (const [k, v] of Object.entries({ jobId: 'job-one', organizationSlug: 'fixture', privacyAcknowledgment: 'acknowledged', privacyNoticeVersion: 'fixture-1', firstName: 'Unverified', lastName: 'Overwrite', email: identity.email, phone: 'attacker-phone', coverLetter: 'Fixture' })) form.set(k, v);
   for (const repeat of [false, true]) { duplicate = repeat; await assert.rejects(submit(form), error => error.message === 'REDIRECT' && error.path.endsWith('?success=true') && !error.path.includes('appId=')); }
   assert.equal(updates, 0); assert.equal(identity.firstName, 'Owner'); assert.equal(identity.phone, '09000000000');
   console.log('PASS unverified existing-email submissions and duplicates use neutral receipt without shared identity mutation');

@@ -10,6 +10,9 @@ import { candidatePortalMatchesRequestTenant } from '@/features/hiring/document-
 import { databaseSlugForTenant } from '@/lib/tenant/host';
 import { isJobDeadlinePassed } from '@/features/hiring/job-deadline';
 
+import { acknowledgmentValid } from '@/features/retention/domain';
+import { lockRetention } from '@/features/retention/service';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function submitApplicationAction(formData: FormData): Promise<void> {
@@ -40,6 +43,11 @@ export async function submitApplicationAction(formData: FormData): Promise<void>
     : orgSlug;
   if (!await candidatePortalMatchesRequestTenant(publicOrganizationSlug)) redirect('/careers');
   const applyPath = `/careers/${publicOrganizationSlug}/${job.slug}/apply`;
+
+  const privacyPolicy = await prisma.retentionPolicy.findUnique({ where: { organizationId: job.organizationId } });
+  if (!privacyPolicy || !acknowledgmentValid(formData, privacyPolicy.noticeVersion)) {
+    redirect(`${applyPath}?error=${encodeURIComponent('Please read and acknowledge the current organization Data Privacy Notice. Refresh the page if the notice has changed.')}`);
+  }
 
   if (!firstName || !lastName || !emailRaw || !phone || !coverLetter) {
     redirect(`${applyPath}?error=${encodeURIComponent('Please complete all required fields.')}`);
@@ -136,48 +144,59 @@ export async function submitApplicationAction(formData: FormData): Promise<void>
 
   let application;
   try {
-    // 5. Reuse shared identity without applying unverified name/phone changes
-    let applicant = existingApplicant;
-    if (!applicant) {
-      applicant = await prisma.applicant.create({
+    // Persist identity, acknowledgment and application together.
+    application = await prisma.$transaction(async tx => {
+      await lockRetention(tx, job.organizationId);
+      const currentPolicy = await tx.retentionPolicy.findUnique({ where: { organizationId: job.organizationId } });
+      if (!currentPolicy || currentPolicy.noticeVersion !== privacyPolicy.noticeVersion || currentPolicy.noticeBody !== privacyPolicy.noticeBody) {
+        redirect(`${applyPath}?error=${encodeURIComponent('The privacy notice changed. Refresh, read and acknowledge the current notice before submitting.')}`);
+      }
+      // Recheck deadline immediately before write; a queued upload must not
+      // submit into a position that has since expired or been closed.
+      const current = await tx.job.findFirst({
+        where: { id: job.id, organizationId: job.organizationId },
+        select: { status: true, closingDate: true },
+      });
+      if (!current || current.status !== JobStatus.PUBLISHED ||
+        isJobDeadlinePassed(current.closingDate, job.organization.timeZone)) {
+        redirect(`${applyPath}?error=${encodeURIComponent('The application deadline has passed or this job is closed.')}`);
+      }
+      // 5. Reuse shared identity without applying unverified name/phone changes
+      let applicant = existingApplicant;
+      if (!applicant) {
+        applicant = await tx.applicant.create({
+          data: {
+            firstName,
+            lastName,
+            email: normalizedEmail,
+            phone,
+          },
+        });
+      } // Existing shared identity is immutable through public submissions.
+
+      return tx.application.create({
         data: {
-          firstName,
-          lastName,
-          email: normalizedEmail,
-          phone,
+          jobId: job.id,
+          applicantId: applicant.id,
+          status: ApplicationStatus.APPLIED,
+          coverLetter,
+          privacyNoticeVersion: currentPolicy.noticeVersion,
+          privacyAcknowledgedAt: new Date(),
+          privacyNoticeSnapshot: currentPolicy.noticeBody,
+          documents: documentMeta
+            ? {
+                create: {
+                  applicantId: applicant.id,
+                  fileName: documentMeta.fileName,
+                  fileType: documentMeta.fileType,
+                  fileSize: documentMeta.fileSize,
+                  storageKey: documentMeta.storageKey,
+                },
+              }
+            : undefined,
         },
       });
-    } // Existing shared identity is immutable through public submissions.
 
-    // Recheck deadline immediately before write; a queued upload must not
-    // submit into a position that has since expired or been closed.
-    const current = await prisma.job.findFirst({
-      where: { id: job.id, organizationId: job.organizationId },
-      select: { status: true, closingDate: true },
-    });
-    if (!current || current.status !== JobStatus.PUBLISHED ||
-      isJobDeadlinePassed(current.closingDate, job.organization.timeZone)) {
-      redirect(`${applyPath}?error=${encodeURIComponent('The application deadline has passed or this job is closed.')}`);
-    }
-    // 6. Create Application record
-    application = await prisma.application.create({
-      data: {
-        jobId: job.id,
-        applicantId: applicant.id,
-        status: ApplicationStatus.APPLIED,
-        coverLetter,
-        documents: documentMeta
-          ? {
-              create: {
-                applicantId: applicant.id,
-                fileName: documentMeta.fileName,
-                fileType: documentMeta.fileType,
-                fileSize: documentMeta.fileSize,
-                storageKey: documentMeta.storageKey,
-              },
-            }
-          : undefined,
-      },
     });
 
     // 7. Auto-initialize SAGA Document Requirements Checklist

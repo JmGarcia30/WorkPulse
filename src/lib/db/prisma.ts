@@ -11,6 +11,8 @@ const globalForPrisma = globalThis as unknown as {
 // Development reloads can retain an instance created before these models existed.
 const cachedPrisma = globalForPrisma.prisma;
 export const prisma =
+  cachedPrisma?.retentionPolicy &&
+  cachedPrisma?.retentionEvent &&
   cachedPrisma?.staffSession &&
   cachedPrisma?.organizationEmailIntegration &&
   cachedPrisma?.organizationEmailOAuthAttempt &&

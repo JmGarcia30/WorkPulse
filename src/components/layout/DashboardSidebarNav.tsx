@@ -103,6 +103,7 @@ export function DashboardSidebarNav({
           { href: '/dashboard/organization', label: 'Organization Settings' },
           { href: '/dashboard/settings/email-integration', label: 'Email Integration' },
           { href: '/dashboard/settings/exit', label: 'Resignation Notice Policy' },
+          { href: '/dashboard/settings/retention', label: 'Data Retention' },
         ]
       }] : [{ href: '/dashboard/organization', label: 'Organization Settings', icon: Settings }]),
     ],
