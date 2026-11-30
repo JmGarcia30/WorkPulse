@@ -45,3 +45,10 @@ workpulse-rehearsal.env
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Disposable local verification fixtures
+/.analytics-local/
+/.retention-local/
+
+# Reproducible verification logs are local artifacts
+/docs/predictive-analytics/*.log

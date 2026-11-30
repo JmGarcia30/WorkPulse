@@ -1,3 +1,4 @@
+import { ForecastPanel } from '@/features/analytics/ForecastPanel';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -60,7 +61,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {filterError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{filterError} Showing This Month instead.</p>}
     <div className="wp-card p-4"><div className="mb-4 flex flex-wrap items-center gap-2"><Link href={presetLink('this-month')} aria-current={range.preset === 'this-month' ? 'page' : undefined} className={range.preset === 'this-month' ? 'wp-button-primary' : 'wp-button-secondary'}>This Month</Link><Link href={presetLink('last-month')} aria-current={range.preset === 'last-month' ? 'page' : undefined} className={range.preset === 'last-month' ? 'wp-button-primary' : 'wp-button-secondary'}>Last Month</Link><span className="text-xs text-[var(--wp-text-muted)]">Or apply a custom range (maximum 366 days).</span></div>
       <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analytics filters"><input type="hidden" name="preset" value="custom" /><label className="wp-label">From<input className="wp-input mt-1" type="date" name="from" required defaultValue={range.from} /></label><label className="wp-label">To<input className="wp-input mt-1" type="date" name="to" required defaultValue={range.to} /></label><label className="wp-label">Employee type<select className="wp-input mt-1" name="category" defaultValue={range.category}><option value="ALL">All</option><option value="TEACHING">Teaching</option><option value="NON_TEACHING">Non-Teaching</option></select></label><div className="flex items-end"><button className="wp-button-primary">Apply Custom Range</button></div></form>
-      <p className="mt-3 text-xs text-[var(--wp-text-muted)]">Employee type uses current employment across all sections. Workforce and employment actions show the current position; date filters apply to conversions, attendance dates, leave dates, and payroll pay dates.</p>
+      <p className="mt-3 text-xs text-[var(--wp-text-muted)]">Employee type uses current employment for workforce, attendance, leave, payroll and employment insights; recruitment forecasts are organization-wide. Workforce and employment actions show the current position; date filters apply to conversions, attendance dates, leave dates, and payroll pay dates.</p>
     </div>
 
     <Section title="Workforce Overview" note="Each employee is counted once. Classification uses the latest employment effective today; historical and future appointments are excluded.">
@@ -82,6 +83,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <div><h3 className="mb-3 text-sm font-bold">Employees With Most Late Occurrences</h3><div className="wp-table-wrap"><table className="wp-table"><thead><tr><th>Employee</th><th>Late count</th><th>Late minutes</th></tr></thead><tbody>{attendance.lateLeaders.map(employee => <tr key={employee.employeeNumber}><td><span className="block font-semibold">{employee.employeeName}</span><span className="text-xs text-[var(--wp-text-muted)]">{employee.employeeNumber}</span></td><td>{employee.count}</td><td>{employee.lateMinutes ?? 'Not available'}</td></tr>)}{attendance.lateLeaders.length === 0 && <tr><td colSpan={3}>No late occurrences in this range.</td></tr>}</tbody></table></div><p className="mt-2 text-xs text-[var(--wp-text-muted)]">Top 5 only. Rest/no-schedule days and approved leave are excluded.</p></div>
       </div>
     </Section>
+
+    <ForecastPanel data={data.forecasts} />
 
     <Section title="Leave Analytics" note="Request counts include leave dates overlapping the range. Approved units sum finalized H5 day charges inside the range, including requests filed earlier. Cancelled, rejected and pending requests do not contribute approved units.">
       <Summary items={[
