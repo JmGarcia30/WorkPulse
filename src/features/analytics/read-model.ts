@@ -2,6 +2,7 @@ import { Prisma, type EmployeeStatus, type EmploymentCategory } from '@prisma/cl
 import type { UserSessionPayload } from '@/lib/auth/session';
 import { canViewAnalytics } from '@/lib/permissions/rbac';
 import { deriveProbationReviewState, PROBATION_ENDING_SOON_DAYS, utcStartOfDay } from '@/features/employees/domain';
+import { readForecasts } from './forecast-read-model';
 import { resolveAnalyticsRange, type AnalyticsFilters } from './date-range';
 
 export class AnalyticsAccessError extends Error {
@@ -62,7 +63,7 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
     ? Prisma.sql`AND e."id" IN (${Prisma.join(filteredEmployees.map(employee => employee.id))})`
     : Prisma.sql`AND FALSE`;
 
-  const [attendanceTotals, lateLeaders, leaveGroups, approvedUnits, leaveTypes, periods, entryCounts, payrollGroups, employees] = await Promise.all([
+  const [attendanceTotals, lateLeaders, leaveGroups, approvedUnits, leaveTypes, periods, entryCounts, payrollGroups, employees, forecasts] = await Promise.all([
     // Keep distinct finalized-workday and tardiness predicates inside SQL FILTERs.
     // Grouped results are bounded by status/disposition, not attendance history size.
     db.$queryRaw<AttendanceAggregate[]>(Prisma.sql`
@@ -110,6 +111,7 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
       GROUP BY pe."payrollPeriodId", pe."calculationSnapshot" #>> '{compensation,currency}'
     `),
     employeesPromise,
+    readForecasts(db, organizationId, actor.timeZone, filteredEmployees ? filteredEmployees.map(employee => employee.id) : null, asOf),
   ]);
 
   const cohort = filteredEmployees ?? employees;
@@ -154,6 +156,7 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
 
   return {
     level: 'FULL' as const,
+    forecasts,
     range: { preset: range.preset, from: range.from, to: range.to, category: range.category ?? 'ALL' },
     asOf: asOf.toISOString(), timeZone: actor.timeZone,
     workforce: summarizeWorkforce(cohort,range),

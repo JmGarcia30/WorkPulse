@@ -1,0 +1,203 @@
+{
+  "checkedAt": "2026-11-30T15:32:15.442Z",
+  "database": "disposable PostgreSQL on 127.0.0.1:55439",
+  "productionAccessed": false,
+  "results": [
+    {
+      "name": "prisma-generate",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "prisma-validate",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "prisma-migrations",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "forecast-model",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "subscription-domain",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "existing-analytics",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "attendance-schema-migrations",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "attendance-regression",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "ess-regression",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "integration: aggregate attendance and retained/archived application forecasts",
+      "passed": true
+    },
+    {
+      "name": "integration: completed weeks exclude current week; backtesting deterministic",
+      "passed": true
+    },
+    {
+      "name": "security: aggregate forecast payload contains no employee identifiers",
+      "passed": true
+    },
+    {
+      "name": "security: foreign tenant cannot see populated tenant history",
+      "passed": true
+    },
+    {
+      "name": "integration: attendance category scoped; recruitment explicitly organization-wide",
+      "passed": true
+    },
+    {
+      "name": "integration: basic descriptive read remains available",
+      "passed": true
+    },
+    {
+      "name": "security: Basic entry point does not return advanced forecasts",
+      "passed": true
+    },
+    {
+      "name": "security: Basic advanced report entry point denied",
+      "passed": true
+    },
+    {
+      "name": "security: expired Pro falls back to Basic",
+      "passed": true
+    },
+    {
+      "name": "security: forged organization rejected by persisted actor validation",
+      "passed": true
+    },
+    {
+      "name": "security: hiring manager role denied",
+      "passed": true
+    },
+    {
+      "name": "security: stale role rejected",
+      "passed": true
+    },
+    {
+      "name": "integration: analytics reads never mutate attendance",
+      "passed": true
+    },
+    {
+      "name": "integration: application bucketing uses local week",
+      "passed": true
+    },
+    {
+      "name": "integration: missing recruitment week stays unknown instead of zero",
+      "passed": true
+    },
+    {
+      "name": "integration: incomplete recruitment history cannot generate recommendations",
+      "passed": true
+    },
+    {
+      "name": "integration: missing attendance week stays unknown instead of zero",
+      "passed": true
+    },
+    {
+      "name": "integration: incomplete attendance history cannot generate recommendations",
+      "passed": true
+    },
+    {
+      "name": "combined: retention holds preserve forecasts and aggregate history",
+      "passed": true
+    },
+    {
+      "name": "combined: protected applicant and employee remain visible in retention queues",
+      "passed": true
+    },
+    {
+      "name": "combined: analytics preserves retention policy, applications and employment",
+      "passed": true
+    },
+    {
+      "name": "production-build",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "typescript",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "lint",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "browser: Pro forecasts render with sufficient history",
+      "passed": true
+    },
+    {
+      "name": "browser: Pro analytics PDF export succeeds",
+      "passed": true
+    },
+    {
+      "name": "browser: descriptive sections preserved",
+      "passed": true
+    },
+    {
+      "name": "browser: methods, history and backtest tables expand",
+      "passed": true
+    },
+    {
+      "name": "browser: mobile dashboard has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "browser: forecast cards contain expanded tables without clipping",
+      "passed": true
+    },
+    {
+      "name": "browser: sparse history shows unavailable forecasts and no recommendation",
+      "passed": true
+    },
+    {
+      "name": "browser: Basic analytics PDF export denied",
+      "passed": true
+    },
+    {
+      "name": "browser: Basic cannot receive advanced forecast markup",
+      "passed": true
+    },
+    {
+      "name": "browser: hiring manager denied analytics",
+      "passed": true
+    },
+    {
+      "name": "browser: cross-tenant session denied",
+      "passed": true
+    },
+    {
+      "name": "browser: anonymous access denied",
+      "passed": true
+    },
+    {
+      "name": "all predictive verification completed",
+      "passed": true
+    }
+  ]
+}

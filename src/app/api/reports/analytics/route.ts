@@ -68,6 +68,29 @@ export async function GET(request: Request) {
           'Actions requiring attention: ' + employment.actionCount,
           ...employment.actions.map(item => item.employeeNumber + ' | ' + item.employeeName + ' | ' + item.status + ' | ' + item.date),
         ] },
+        ...[data.forecasts.attendance, data.forecasts.recruitment].map(forecast => ({
+          heading: forecast.kind === 'attendance' ? 'Attendance Forecast' : 'Recruitment Application-volume Forecast',
+          lines: [
+            'Forecast week: ' + forecast.nextFrom + ' to ' + forecast.nextTo + ' | ' + data.timeZone,
+            'Training history: ' + data.forecasts.historyFrom + ' to ' + data.forecasts.historyTo + '; independent of descriptive date filters.',
+            forecast.methodology,
+            ...(forecast.status === 'insufficient' ? [forecast.message] : [
+              'Estimated weekly ' + (forecast.kind === 'attendance' ? 'attendance rate: ' + forecast.prediction + '%' : 'application volume: ' + forecast.prediction),
+              'Prior four-week average: ' + forecast.comparison.previous + ' | Recent four-week average: ' + forecast.comparison.current + ' | Change: ' + forecast.comparison.change + ' ' + forecast.unit,
+              forecast.evaluationMethod,
+              'MAE: ' + forecast.evaluation.mae + ' ' + forecast.unit + ' | RMSE: ' + forecast.evaluation.rmse + ' | Baseline MAE: ' + forecast.evaluation.baselineMae,
+              ...forecast.evaluation.folds.map(fold => fold.from + ': actual ' + fold.actual + ', forecast ' + fold.predicted + ', baseline ' + fold.baseline),
+              ...(forecast.evaluation.competitive ? [] : ['Baseline was more accurate; no recommendation is generated from this forecast.']),
+            ]),
+            'Attendance uses finalized normal present/absent/incomplete records; current employment category applies. Recruitment includes archived applications across the organization and ignores employee category.',
+            'Weeks without retained application records remain unknown and prevent forecasting; no completeness ledger establishes zero activity. Deleted/imported records, holidays, seasonality and changing staffing or vacancies may distort forecasts. No calibrated confidence intervals.',
+          ],
+        })),
+        { heading: 'Suggested HR Responses', lines: [
+          ...data.forecasts.recommendations.flatMap(item => [item.action, item.evidence]),
+          ...(!data.forecasts.recommendations.length ? ['No verified actionable trend or insufficient evidence.'] : []),
+          'Human HR review required. Planning support only; no employee risk scores or automated employment decisions.',
+        ] },
         { heading: 'Notes', lines: [
           'This summary uses stored WorkPulse records and the same calculation rules as the HR Analytics dashboard.',
           'Workforce and probation counts reflect current status; historical date filters apply to events and conversions only.',

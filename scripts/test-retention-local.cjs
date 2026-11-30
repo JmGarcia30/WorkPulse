@@ -2,7 +2,7 @@
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), Module = require('node:module');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
-if (path.basename(root).toLowerCase() !== 'workpulse-retention') throw Error('RETENTION_WORKTREE_REQUIRED');
+if (!['workpulse-retention', 'workpulse-combined'].includes(path.basename(root).toLowerCase())) throw Error('RETENTION_WORKTREE_REQUIRED');
 const local = path.join(root, '.retention-local');
 const directory = fs.mkdtempSync(path.join(local, 'db-'));
 const url = 'postgresql://retention:local-test-only@127.0.0.1:55432/workpulse_retention_disposable';

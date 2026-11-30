@@ -48,3 +48,9 @@ next-env.d.ts
 
 # Disposable retention validation tools and local database
 /.retention-local/
+
+# Disposable analytics and combined verification fixtures
+/.analytics-local/
+/.combined-local/
+/docs/predictive-analytics/*.log
+/docs/combined-revisions/*.log

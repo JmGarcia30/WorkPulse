@@ -1,0 +1,81 @@
+{
+  "retentionCommit": "49bee1bdb89be441dee4da768869e489953f6cc2",
+  "analyticsCommit": "53da9329caaa66f003034c5a8d87fad3240def4f",
+  "baseCommit": "a262ebaa8234980ba7f7f02e05000fb21f18883b",
+  "productionAccessed": false,
+  "results": [
+    {
+      "name": "retention ancestor present; revisions share expected base; retention schema/migrations unchanged",
+      "passed": true
+    },
+    {
+      "name": "analytics-combined",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "combined analytics, cross-feature safeguards, regressions and browser checks complete",
+      "passed": true
+    },
+    {
+      "name": "retention-combined",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "retention integration-results complete on combined implementation",
+      "passed": true
+    },
+    {
+      "name": "retention browser-results complete on combined implementation",
+      "passed": true
+    },
+    {
+      "name": "retention payroll-ess-results complete on combined implementation",
+      "passed": true
+    },
+    {
+      "name": "recruitment-functional",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "candidate-security",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "hiring-policy",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "payroll-bir",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "ess-roles",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "combined-lint",
+      "passed": true,
+      "exitCode": 0
+    },
+    {
+      "name": "original WorkPulse working-file hashes unchanged (2694 files)",
+      "passed": true
+    },
+    {
+      "name": "original revision branch tips preserved",
+      "passed": true
+    },
+    {
+      "name": "all combined revision verification completed",
+      "passed": true
+    }
+  ],
+  "checkedAt": "2026-11-30T15:34:22.113Z"
+}
