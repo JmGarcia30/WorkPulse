@@ -32,11 +32,11 @@ export function LandingNavbar({ workspaceUrl }: { workspaceUrl: string }) {
           />
         </Link>
         <nav aria-label="Primary navigation" className={styles.desktopNav}>
-          <Link href="#features">Features</Link>
-          <Link href="#lifecycle">Lifecycle</Link>
-          <Link href="#modules">Modules</Link>
+          <Link href="#pain-points">Why WorkPulse</Link>
+          <Link href="#modules">Product</Link>
+          <Link href="#solutions">Solutions</Link>
           <Link href="#security">Security</Link>
-          <Link href="#plans">Plans</Link>
+          <Link href="#plans">Pricing</Link>
         </nav>
         <div className={styles.headerActions}>
           <a href={workspaceUrl} className={styles.signInLink}>Find Workspace / Sign In</a>
@@ -48,11 +48,12 @@ export function LandingNavbar({ workspaceUrl }: { workspaceUrl: string }) {
         <details className={styles.mobileMenu}>
           <summary aria-label="Toggle navigation menu"><Menu size={20} /></summary>
           <nav aria-label="Mobile navigation" className={styles.mobileLinks}>
-            <Link href="#features">Features</Link>
-            <Link href="#lifecycle">Lifecycle</Link>
-            <Link href="#modules">Modules</Link>
+            <Link href="#pain-points">Why WorkPulse</Link>
+            <Link href="#modules">Product</Link>
+            <Link href="#solutions">Solutions</Link>
             <Link href="#security">Security</Link>
-          <Link href="#plans">Plans</Link>
+            <Link href="#plans">Pricing</Link>
+            <Link href="#faq">FAQ</Link>
             <a href={workspaceUrl}>Find Workspace / Sign In</a>
             <Link href="/register" className={styles.mobileCta}>Create Workspace</Link>
           </nav>
