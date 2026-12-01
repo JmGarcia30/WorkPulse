@@ -1554,3 +1554,343 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Scroll Reveal & Editorial Photography Layouts
+   ========================================================================== */
+.revealBlock {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 640ms cubic-bezier(0.22, 1, 0.36, 1), transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.revealVisible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.photoFrame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e9dfd5;
+  box-shadow: 0 24px 56px rgba(42, 20, 10, 0.11);
+}
+
+.photoImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photoFrame:hover .photoImg {
+  transform: scale(1.02);
+}
+
+.editorialSplit,
+.editorialSplitReverse {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  gap: clamp(32px, 5vw, 68px);
+  align-items: center;
+}
+
+.editorialSplitReverse {
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+}
+
+.editorialText h2 {
+  margin: 0;
+  font-size: clamp(30px, 3.4vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  font-weight: 760;
+  text-wrap: balance;
+}
+
+.editorialLead {
+  margin: 18px 0 24px;
+  font-size: 16px;
+  line-height: 1.68;
+  color: var(--gray);
+}
+
+.editorialCompareRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.editorialCompareBefore,
+.editorialCompareAfter {
+  padding: 18px;
+  border-radius: 12px;
+}
+
+.editorialCompareBefore {
+  background: #f8f5ef;
+  border: 1px solid #e3dbd0;
+}
+
+.editorialCompareAfter {
+  background: #fffdfb;
+  border: 1.5px solid var(--burgundy);
+}
+
+.editorialCompareBefore h3,
+.editorialCompareAfter h3 {
+  margin: 8px 0 10px;
+  font-size: 15px;
+  font-weight: 760;
+}
+
+.editorialMiniList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.editorialMiniList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #36312d;
+}
+
+.editorialCompareBefore .editorialMiniList svg {
+  color: #8c6e63;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.editorialCompareAfter .editorialMiniList svg {
+  color: var(--burgundy);
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.photoWithInset {
+  display: grid;
+  gap: 16px;
+}
+
+.insetUiPanel {
+  background: #ffffff;
+  border: 1px solid #dfd6ca;
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 16px 38px rgba(36, 18, 10, 0.08);
+  display: grid;
+  gap: 12px;
+}
+
+.insetUiHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 760;
+  color: #2c2723;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eee7de;
+}
+
+.insetUiHeader span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.insetUiHeader svg {
+  color: var(--burgundy);
+}
+
+.insetUiGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.insetUiGrid > div {
+  background: #f9f6f1;
+  border: 1px solid #ebe4da;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.insetUiGrid span {
+  display: block;
+  font-size: 10.5px;
+  color: #777068;
+  font-weight: 650;
+}
+
+.insetUiGrid strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #161412;
+}
+
+.peopleBenefitsList {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.peopleBenefitRow {
+  background: #fcfaf6;
+  border: 1px solid #e7ded3;
+  border-left: 3px solid var(--burgundy);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.peopleBenefitRow h3 {
+  margin: 0 0 5px;
+  font-size: 15.5px;
+  font-weight: 760;
+}
+
+.peopleBenefitRow p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: var(--gray);
+}
+
+.solutionPhotoCard {
+  background: #ffffff;
+  border: 1px solid #e1d9cc;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18px 44px rgba(38, 22, 12, 0.06);
+}
+
+.solutionPhotoWrap {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #e9dfd5;
+}
+
+.solutionPhotoBody {
+  padding: 28px 30px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.solutionPhotoBody h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.025em;
+}
+
+.solutionPhotoBody > p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--gray);
+}
+
+.finalTeamBand {
+  position: relative;
+  width: 100%;
+  min-height: 480px;
+  display: flex;
+  align-items: center;
+  padding: clamp(72px, 8vw, 112px) 24px;
+  overflow: hidden;
+  background: #460000;
+  color: #ffffff;
+}
+
+.finalTeamBg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 28%;
+}
+
+.finalTeamScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(95deg, rgba(64, 0, 0, 0.92) 0%, rgba(102, 0, 0, 0.84) 55%, rgba(42, 0, 0, 0.72) 100%);
+}
+
+.finalTeamContent {
+  position: relative;
+  z-index: 2;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.finalTeamInner {
+  max-width: 660px;
+  display: grid;
+  gap: 18px;
+}
+
+.finalTeamInner h2 {
+  margin: 0;
+  font-size: clamp(34px, 4.2vw, 56px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+}
+
+.finalTeamInner p {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.65;
+  color: rgba(255, 244, 236, 0.9);
+}
+
+.finalTeamActions {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .editorialSplit,
+  .editorialSplitReverse {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .editorialCompareRow,
+  .insetUiGrid {
+    grid-template-columns: 1fr;
+  }
+  .solutionPhotoBody {
+    padding: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revealBlock {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .photoImg {
+    transition: none !important;
+  }
+}
