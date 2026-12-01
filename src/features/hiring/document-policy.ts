@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { EmploymentCategory, RecruitmentDocumentType } from '@prisma/client';
 import { z } from 'zod';
 import { getSagaDocumentRequirements, type DocumentRequirementDefinition } from './saga-requirements';
@@ -24,7 +25,7 @@ export interface HiringDocumentPolicy {
 // relation. Category alone, a URL alias or a missing tenant never selects SAGA.
 export function resolveHiringDocumentPolicy(organization: { id: string; slug: string; hiringDocumentRequirements: unknown }, category: EmploymentCategory): HiringDocumentPolicy {
   if (!organization.id) throw Error('HIRING_ORGANIZATION_REQUIRED');
-  const isSaga = organization.slug === 'st-aloysius';
+  const isSaga = isSagaOrganizationSlug(organization.slug);
   const configured = organization.hiringDocumentRequirements;
   const defaults: DocumentRequirementDefinition[] = isSaga ? getSagaDocumentRequirements(category) : [{
     type: RecruitmentDocumentType.RESUME_APPLICATION_LETTER, title: 'Resume / application letter',

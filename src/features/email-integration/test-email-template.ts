@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import 'server-only';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -25,11 +26,11 @@ export type BrandedEmailContent = {
   details?: { label: string; value: string }[]; action?: { label: string; url: string }; signature?: boolean;
 };
 export function emailOrganizationName(branding: EmailBranding) {
-  return branding.slug === 'st-aloysius' ? 'St. Aloysius Gonzaga Academy' : branding.name.replace(/\s+/g, ' ').trim();
+  return isSagaOrganizationSlug(branding.slug) ? 'St. Aloysius Gonzaga Academy' : branding.name.replace(/\s+/g, ' ').trim();
 }
 export function renderBrandedEmail(branding: EmailBranding, content: BrandedEmailContent): Omit<CompanyEmail, 'to'> {
   const name = emailOrganizationName(branding);
-  const heading = branding.slug === 'st-aloysius' || content.hrDepartment ? name + ' – Human Resources Department' : name;
+  const heading = isSagaOrganizationSlug(branding.slug) || content.hrDepartment ? name + ' – Human Resources Department' : name;
   const logo = branding.inlineLogo ? 'cid:' + branding.inlineLogo.cid : publicEmailLogoUrl(branding.logoUrl);
   const lines = (value: string) => escape(value).replace(/\r?\n/g, '<br/>');
   const actionUrl = publicEmailLogoUrl(content.action?.url);

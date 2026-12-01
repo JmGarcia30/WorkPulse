@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { TenantLoginForm } from '@/components/auth/TenantLoginForm';
@@ -42,7 +43,7 @@ export default async function LoginPage() {
             <p className={styles.formIntro}>Sign in to your organization workspace.</p>
             <TenantLoginForm />
             <Link href={await requestWorkspacePath('/forgot-password')} className={styles.backLink}>Forgot password?</Link>
-            <Link href={backToWorkspaceHref} className={styles.backLink}>{tenant.slug === 'st-aloysius' ? 'Back to SAGA workspace' : `Back to ${tenant.displayName} workspace`}</Link>
+            <Link href={backToWorkspaceHref} className={styles.backLink}>{isSagaOrganizationSlug(tenant.slug) ? 'Back to SAGA workspace' : `Back to ${tenant.displayName} workspace`}</Link>
           </div>
         </section>
       </main>

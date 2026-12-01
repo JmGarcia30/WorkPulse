@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -71,7 +72,7 @@ async function compose(db: PrismaClient, actor: EmailActor, raw: unknown) {
   const branding = await organizationEmailBranding(db, actor.organizationId);
   const message = { ...renderHrEmail(branding, input.type, details), to: recipient.data };
   const connection = await db.organizationEmailIntegration.findUnique({ where: { organizationId: actor.organizationId }, select: { email: true, status: true, generation: true, recruitmentGmailActive: true } });
-  const legacy = branding.slug === 'st-aloysius' && !connection?.recruitmentGmailActive;
+  const legacy = isSagaOrganizationSlug(branding.slug) && !connection?.recruitmentGmailActive;
   const sender = { mode: legacy ? 'legacy' as const : 'gmail' as const, email: legacy ? process.env.EMAIL_FROM || process.env.GMAIL_USER || 'no-reply@workpulse.saga.edu' : connection?.email || '', generation: connection?.generation ?? 0, status: legacy ? 'LEGACY' : connection?.status || 'DISCONNECTED' };
   const contentHash = digest({ eventKey, type: input.type, applicationStatus: app.status, to: message.to, subject: message.subject, html: message.html, text: message.text, logo: message.inlineLogo ? digest(message.inlineLogo.content.toString('base64')) : null, sender });
   return { input, eventKey, message, sender, contentHash };

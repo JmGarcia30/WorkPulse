@@ -1,4 +1,5 @@
 'use client';
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 
 import { useActionState } from 'react';
 import { changeCareerPortalAction, changeOrganizationSlugAction, saveOrganizationDetailsAction } from '@/features/platform-admin/organization-operations';
@@ -45,7 +46,7 @@ export function OrganizationManagementForms({ organization }: { organization: Or
     <section className="rounded-2xl border border-[#e9ddd8] bg-[#fffaf7] p-5 space-y-4">
       <h2 className="platform-card-title">Workspace URL</h2>
       <p className="text-sm">Current workspace identifier: <strong className="font-mono">{organization.slug}</strong></p>
-      {organization.slug === 'st-aloysius' ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+      {isSagaOrganizationSlug(organization.slug) ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
         SAGA uses the protected /saga URL. Rename is disabled to preserve its existing login, RFID, and institutional links.
       </p> : <form key={organization.slug} action={changeSlug} className="space-y-4">
         <input type="hidden" name="organizationId" value={organization.id}/>

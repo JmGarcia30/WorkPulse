@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { EmploymentCategory, ProbationStatus } from '@prisma/client';
 import type { ProbationPolicySnapshot } from './probation-policy';
 
@@ -124,7 +125,7 @@ export function resolveInitialProbationTerms(input: {
   if (input.policy?.regime === 'PH_GENERAL') {
     return { expectedEndAt: addCalendarMonthsClamped(input.startDate, input.policy.durationMonths), renewalCount: 0, maxRenewals: input.policy.maxRenewals, policySnapshot: JSON.stringify(input.policy) };
   }
-  if (input.organizationSlug !== 'st-aloysius') throw new Error('An explicit organization probation policy is required.');
+  if (!isSagaOrganizationSlug(input.organizationSlug)) throw new Error('An explicit organization probation policy is required.');
   if (input.category === EmploymentCategory.TEACHING) {
     const expectedEndAt = input.teachingExpectedEndAt;
     if (!expectedEndAt || Number.isNaN(expectedEndAt.getTime())) {

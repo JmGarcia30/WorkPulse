@@ -8,7 +8,7 @@ const {getOnboardingTaskTemplates}=require('../src/features/hiring/onboarding-pi
 const baseline=cp.execFileSync('git',['show','HEAD:src/features/hiring/saga-requirements.ts'],{encoding:'utf8'});
 const mod=new Module(require.resolve('../src/features/hiring/saga-requirements.ts'),module);mod.filename=require.resolve('../src/features/hiring/saga-requirements.ts');mod.paths=module.paths;mod.require=name=>name==='@/lib/db/prisma'?{}:require(name);
 mod._compile(require('typescript').transpileModule(baseline,{compilerOptions:{module:1,target:9}}).outputText,mod.filename);
-const saga={id:'actual-saga-id',slug:'st-aloysius',hiringDocumentRequirements:null};
+const saga={id:'actual-saga-id',slug:'saga',hiringDocumentRequirements:null};
 const custom={type:'OTHER',title:'Company B work eligibility certificate',description:'Company B only',isRequired:true,isConditional:false,submissionTarget:'Company B HR'};
 const b={id:'actual-company-b-id',slug:'company-b',hiringDocumentRequirements:{TEACHING:[custom],NON_TEACHING:[custom]}};
 for(const category of ['TEACHING','NON_TEACHING']){

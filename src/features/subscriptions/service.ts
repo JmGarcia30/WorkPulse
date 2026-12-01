@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import 'server-only';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -142,7 +143,7 @@ export async function grantSagaPro(db: PrismaClient, administratorId: string, or
     // Only identify SAGA by its existing protected identifier. Relationships,
     // forms and locks always use the immutable organization ID.
     const saga = await tx.organization.findUnique({ where: { id: organizationId } });
-    if (saga?.slug !== 'st-aloysius') throw new Error('SUBSCRIPTION_NOT_SAGA');
+    if (!isSagaOrganizationSlug(saga?.slug)) throw new Error('SUBSCRIPTION_NOT_SAGA');
     const existing = await tx.organizationSubscription.findUnique({ where: { organizationId } });
     if (existing?.source === 'COMPLIMENTARY' && isCurrentEntitlement(existing)) return 'ALREADY_GRANTED';
     if (existing?.source === 'GATEWAY' && isCurrentEntitlement(existing)) throw new Error('SUBSCRIPTION_EXISTING_PAID_TERM');

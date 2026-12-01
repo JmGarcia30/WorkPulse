@@ -1,0 +1,7 @@
+const assert=require('assert/strict'),{PrismaClient}=require('@prisma/client');
+assert(process.env.WORKPULSE_DEPLOYMENT==='aws-evaluation'&&process.env.VERCEL_ENV==='preview','Evaluation/email safeguards required');
+assert(process.env.WORKPULSE_DB_PROJECT_ID==='raspy-brook-05391578','Evaluation project required');
+const u=new URL(process.env.DATABASE_URL);assert(['ep-soft-river-biggpw3d.c-5.ap-southeast-1.aws.neon.tech','ep-soft-river-biggpw3d-pooler.c-5.ap-southeast-1.aws.neon.tech'].includes(u.hostname)&&u.pathname==='/workpulse_eval','Pinned evaluation connection required');
+assert(['require','verify-full'].includes(u.searchParams.get('sslmode')),'Database TLS required');
+const db=new PrismaClient({log:[]});
+(async()=>{const [i]=await db.$queryRawUnsafe("SELECT current_database() AS database,current_setting('neon.branch_id',true) AS branch,current_setting('neon.endpoint_id',true) AS endpoint");assert(i.database==='workpulse_eval'&&i.branch==='br-dawn-grass-biw90lew'&&i.endpoint==='ep-soft-river-biggpw3d','Live identity mismatch');console.log('Evaluation database identity verified');})().catch(()=>{console.error('Evaluation preflight failed');process.exitCode=1}).finally(()=>db.$disconnect());

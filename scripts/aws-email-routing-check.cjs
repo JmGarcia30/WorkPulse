@@ -1,0 +1,11 @@
+const assert=require('assert/strict'),Module=require('module');require('tsx/cjs');
+const load=Module._load;Module._load=function(n,p,m){if(n==='server-only')return {};return load.call(this,n,p,m)};
+process.env.PLATFORM_ROOT_DOMAIN='workpulse-54-79-119-77.sslip.io';process.env.PLATFORM_PUBLIC_ORIGIN='https://workpulse-54-79-119-77.sslip.io';process.env.WORKPULSE_PATH_TENANCY='1';
+const origin=process.env.PLATFORM_PUBLIC_ORIGIN,{workspaceBase,tenantUrl}=require('../src/features/email-integration/service.ts');
+assert.equal(workspaceBase('company-a',origin+'/w/company-a'),origin+'/w/company-a');
+assert.equal(workspaceBase('company-b',origin+'/w/company-b'),origin+'/w/company-b');
+assert.equal(workspaceBase('saga',origin+'/saga'),origin+'/saga');
+assert.equal(tenantUrl('company-a','authorize','synthetic-proof',origin+'/w/company-a'),origin+'/api/email-integration/google/authorize?state=synthetic-proof');
+for(const supplied of [origin+'/w/company-b',origin+'/w/company-a/other',origin+'/w/company-a?next=evil',origin+'/w/company-a#proof','https://evil.invalid/w/company-a',origin+':3000/w/company-a'])assert.throws(()=>workspaceBase('company-a',supplied));
+console.log('PASS canonical shared-workspace OAuth routing and cross-organization/origin rejection');
+(async()=>{let calls=0;global.fetch=async()=>{calls++;throw Error('Unexpected outbound request')};const email=await require('../src/lib/email/index.ts').sendEmail({to:'blocked@evaluation.invalid',subject:'Synthetic blocked delivery',html:'Synthetic'});assert.equal(email.success,false);await assert.rejects(()=>require('../src/features/email-integration/google.ts').googleProvider.send('synthetic-token','synthetic-message'));assert.equal(calls,0);console.log('PASS SMTP and Gmail remain blocked before outbound requests');await require('../src/lib/db/prisma.ts').prisma.$disconnect();})().catch(()=>{console.error('Email routing/block verification failed');process.exitCode=1});

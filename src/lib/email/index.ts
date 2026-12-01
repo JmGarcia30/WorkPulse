@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import nodemailer from 'nodemailer';
 import { publicOrigin } from '@/lib/tenant/host';
 import { recruitmentOrganization, sendCompanyRecruitmentEmail, sendCompanyApplicantAccessEmail, sendSagaRecruitment } from './recruitment';
@@ -191,7 +192,7 @@ export async function sendEmail({ to, subject, html, text, sensitive = false, se
 
 export async function sendApplicantVerificationEmail(input: { organizationId: string; to: string; url: string }) {
   const org = await recruitmentOrganization(input.organizationId);
-  if (org.slug !== 'st-aloysius') return sendCompanyApplicantAccessEmail(org.id, input);
+  if (!isSagaOrganizationSlug(org.slug)) return sendCompanyApplicantAccessEmail(org.id, input);
   const message = { to: input.to, subject: 'Verify your WorkPulse application', sensitive: true,
     text: `Verify email ownership to access your application. This one-time link expires in 15 minutes: ${input.url}`,
     html: `<p>Verify email ownership to access your application.</p><p><a href="${input.url}">Verify application</a></p><p>This one-time link expires in 15 minutes.</p>`,
@@ -263,7 +264,7 @@ export async function sendApplicationConfirmationEmail({
   const portalUrl = `${baseUrl}/careers/${org.slug}/portal/${applicationId}`;
   return deliverHrEmail(org.id, 'acknowledgment', to, {
     recipientName: candidateName, jobTitle, portalUrl,
-    instructions: org.slug === 'st-aloysius' ? [
+    instructions: isSagaOrganizationSlug(org.slug) ? [
       'In accordance with the SAGA Institutional Hiring Policy, submit verified credential copies (Transcript of Records, Diploma, Board LET license, 3 Moral Recommendation Letters, and NBI Clearance) to the Head of the Department.',
       'You can upload your scanned credentials through your Candidate Document Portal.',
     ] : undefined,
@@ -301,7 +302,7 @@ export async function sendDocumentRejectedEmail({
   organizationName: string;
 }) {
   const org = await recruitmentOrganization(organizationId);
-  if (org.slug !== 'st-aloysius') return sendCompanyRecruitmentEmail(org, { to, candidateName, title: 'Document resubmission requested: ' + documentTitle, message: `Please resubmit ${documentTitle}. Reviewer feedback: ${rejectionReason}`, portalUrl });
+  if (!isSagaOrganizationSlug(org.slug)) return sendCompanyRecruitmentEmail(org, { to, candidateName, title: 'Document resubmission requested: ' + documentTitle, message: `Please resubmit ${documentTitle}. Reviewer feedback: ${rejectionReason}`, portalUrl });
   const subject = `Action Required: Document Resubmission Requested (${documentTitle}) — ${organizationName}`;
 
   const html = `
@@ -360,7 +361,7 @@ export async function sendDocumentVerifiedEmail({
   portalUrl: string;
 }) {
   const org = await recruitmentOrganization(organizationId);
-  if (org.slug !== 'st-aloysius') return sendCompanyRecruitmentEmail(org, { to, candidateName, title: 'Document verified: ' + documentTitle, message: `Your document ${documentTitle} has been reviewed and verified.`, portalUrl });
+  if (!isSagaOrganizationSlug(org.slug)) return sendCompanyRecruitmentEmail(org, { to, candidateName, title: 'Document verified: ' + documentTitle, message: `Your document ${documentTitle} has been reviewed and verified.`, portalUrl });
   const subject = `Document Verified: ${documentTitle} — ${organizationName}`;
 
   const html = `

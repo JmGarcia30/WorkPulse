@@ -19,11 +19,12 @@ export async function connectEmailAction(): Promise<EmailFormState> {
   try {
     const actor = await requireEmailAdministrator(), proof = randomBytes(32).toString('base64url');
     const workspacePath = await requestWorkspacePath(settings);
-    const origin = new URL(publicOrigin()).protocol + '//' + requestAuthority(await headers()) + (workspacePath.startsWith('/saga/') ? '/saga' : '');
+    const workspacePrefix = workspacePath.startsWith('/saga/') ? '/saga' : (workspacePath.match(/^\/w\/[a-z0-9-]+(?=\/)/)?.[0] || '');
+    const origin = new URL(publicOrigin()).protocol + '//' + requestAuthority(await headers()) + workspacePrefix;
     ({ url } = await beginConnection(prisma, actor, proof, origin));
     // SAGA uses a path workspace on the same public origin. Advance its
     // state in the initiating POST to avoid replaying the one-time /start URL.
-    if (workspacePath.startsWith('/saga/')) {
+    if (workspacePrefix) {
       const state = new URL(url).searchParams.get('state');
       if (!state) throw new EmailIntegrationError('INVALID_OAUTH_STATE');
       const publicProof = randomBytes(32).toString('base64url');

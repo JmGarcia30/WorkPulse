@@ -22,7 +22,10 @@ function cleanRequestHeaders(request: NextRequest, organization?: RoutedOrganiza
 
 function requestUrl(request: NextRequest) {
   const url = new URL(request.url);
-  url.host = requestAuthority(request.headers)!;
+  const authority = requestAuthority(request.headers)!;
+  url.host = authority;
+  // Next's internal :3000 must never survive a canonical public redirect.
+  url.port = authority.split(':')[1] || '';
   url.protocol = normalizeHostname(rootDomain()) === 'localhost' ? 'http:' : 'https:';
   return url;
 }
@@ -124,6 +127,10 @@ export async function proxy(request: NextRequest) {
       if (suffix === '/login') return pathTenantResponse(request, '/login', tenantSlug, org, 'shared-path');
       if (suffix === '/forgot-password' || suffix === '/reset-password') return pathTenantResponse(request, suffix, tenantSlug, org, 'shared-path');
       if (suffix === '/activate/organization-admin' || suffix === '/activate/employee') return pathTenantResponse(request, suffix, tenantSlug, org, 'shared-path');
+      const tenantApi = suffix.startsWith('/api/') && !suffix.startsWith('/api/cron/') && !['/api/email-integration/google/start', '/api/email-integration/google/callback'].includes(suffix);
+      // Endpoints and the kiosk page validate their own staff/ESS/kiosk sessions.
+      // They still require a persisted tenant and the signed routing context above.
+      if (tenantApi || suffix === '/attendance-kiosk') return pathTenantResponse(request, suffix, tenantSlug, org, 'shared-path');
       if (suffix.startsWith('/dashboard') || suffix.startsWith('/employee')) {
         if (!hasSession) {
           const login = requestUrl(request);
@@ -166,7 +173,7 @@ export async function proxy(request: NextRequest) {
   // A syntactically valid wildcard hostname is only a routing candidate. Every
   // tenant request must also map to a persisted organization before any route.
   const needsSaga = usesPathTenancy && (pathname === '/saga' || pathname.startsWith('/saga/') || request.cookies.get(pathTenantCookie)?.value === 'saga');
-  const slug = classification.kind === 'tenant' ? databaseSlugForTenant(classification.slug) : needsSaga ? 'st-aloysius' : null;
+  const slug = classification.kind === 'tenant' ? databaseSlugForTenant(classification.slug) : needsSaga ? databaseSlugForTenant('saga') : null;
   const organization = slug ? await prisma.organization.findUnique({ where: { slug }, select: { id: true, slug: true } }) : null;
   if (slug && !organization) {
     if (classification.kind === 'tenant') {
@@ -214,8 +221,10 @@ export async function proxy(request: NextRequest) {
       if (suffix === '/login') return pathTenantResponse(request, '/login', 'saga', organization);
       if (suffix === '/forgot-password' || suffix === '/reset-password') return pathTenantResponse(request, suffix, 'saga', organization);
       if (suffix === '/activate/employee') return pathTenantResponse(request, suffix, 'saga', organization);
-      // Kiosk authentication is independent of the HR session cookie.
-      if (suffix === '/attendance-kiosk' || suffix.startsWith('/api/attendance/rfid/')) {
+      // Each API keeps its own authorization; all tenant requests carry signed context.
+      const tenantApi = suffix.startsWith('/api/') && !suffix.startsWith('/api/cron/') && !['/api/email-integration/google/start', '/api/email-integration/google/callback'].includes(suffix);
+      if (suffix.startsWith('/api/') && !tenantApi) return new NextResponse('Workspace route not found.', { status: 404 });
+      if (suffix === '/attendance-kiosk' || tenantApi) {
         return pathTenantResponse(request, suffix, 'saga', organization);
       }
       if (suffix === '/careers' || suffix === '/careers/') {

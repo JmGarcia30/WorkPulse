@@ -28,7 +28,7 @@ const { completeOnboardingAction, updateOnboardingTaskStatusAction } = require('
 const { updateApplicationStatusAction, getApplicationTransitionOptionsAction } = require('../src/features/hiring/actions.ts');
 let checks = 0;
 function check(label, fn) { fn(); checks++; console.log('PASS ' + label); }
-function organization(isSaga = true) { return { id: 'org', slug: isSaga ? 'st-aloysius' : 'synthetic-company', hiringDocumentRequirements: null }; }
+function organization(isSaga = true) { return { id: 'org', slug: isSaga ? 'saga' : 'synthetic-company', hiringDocumentRequirements: null }; }
 function ready(category = 'TEACHING', org = organization()) {
   const policy = resolveHiringDocumentPolicy(org, category);
   return {

@@ -15,7 +15,7 @@ export type PublicTenantContent = {
 };
 
 const tenantContent: Record<string, PublicTenantContent> = {
-  'st-aloysius': {
+  'saga': {
     organizationShortName: 'SAGA',
     organizationNavigationName: 'St. Aloysius Gonzaga Academy',
     workspaceLabel: 'SAGA workspace',

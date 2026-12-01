@@ -1,4 +1,5 @@
 'use server';
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
@@ -117,7 +118,7 @@ export async function changeOrganizationSlugAction(_previous: ActionState, form:
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-slug:' + nextSlug}, 0))::text`;
       const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { slug: true } });
       if (!org) return 'Organization not found.';
-      if (org.slug === 'st-aloysius') return 'SAGA uses the protected /saga workspace URL, which cannot be changed here.';
+      if (isSagaOrganizationSlug(org.slug)) return 'SAGA uses the protected /saga workspace URL, which cannot be changed here.';
       if (org.slug === nextSlug) return 'This workspace URL is already current.';
       const [currentOwner, targetAlias, oldAlias] = await Promise.all([
         tx.organization.findUnique({ where: { slug: nextSlug }, select: { id: true } }),

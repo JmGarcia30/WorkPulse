@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
 import { platformEmail } from '@/features/platform-admin/credentials';
@@ -24,7 +25,7 @@ export async function sendRenderedHrEmail(organizationId: string, message: Compa
   const validated = platformEmail.safeParse(message.to);
   if (!validated.success) return { success: false, mode: 'not_sent' as const, id: '', code: 'INVALID_MESSAGE' };
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { slug: true } });
-  if (org.slug === 'st-aloysius') return sendSagaRecruitmentEmail(prisma, organizationId, message, () => legacySender(message));
+  if (isSagaOrganizationSlug(org.slug)) return sendSagaRecruitmentEmail(prisma, organizationId, message, () => legacySender(message));
   const result = await sendOrganizationEmail(prisma, organizationId, message);
   return { success: result.success, mode: 'gmail_api' as const, id: '', code: result.code, ...(result.success ? {} : { warning: emailMessage(result.code) }) };
 }

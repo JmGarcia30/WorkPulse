@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { redirect } from 'next/navigation';
 import { Role } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -25,7 +26,7 @@ export default async function DashboardPage() {
         select: { displayName: true, primaryColor: true, accentColor: true },
       }),
     ]);
-    if (organization && organization.slug !== 'st-aloysius' &&
+    if (organization && !isSagaOrganizationSlug(organization.slug) &&
         (!branding?.displayName || !branding?.primaryColor || !branding?.accentColor)) {
       redirect(await requestWorkspacePath('/dashboard/organization/setup'));
     }

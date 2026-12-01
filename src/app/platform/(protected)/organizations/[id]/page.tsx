@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
@@ -30,7 +31,7 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
       <div className="platform-card-header"><div><h2 className="platform-card-title">Workspace information</h2><p className="platform-card-description">General metadata for this organization</p></div><Building2 size={19} color="#7a0000"/></div>
       <dl className="grid gap-5 border-t border-[#f0f1ef] px-6 py-5 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ['Workspace address',org.slug === 'st-aloysius' ? '/saga' : '/w/' + org.slug],
+          ['Workspace address',isSagaOrganizationSlug(org.slug) ? '/saga' : '/w/' + org.slug],
           ['Time zone',org.timeZone],
           ['Career portal',org.careersEnabled ? 'Enabled' : 'Disabled'],
           ['Registered',org.createdAt.toISOString().slice(0,10)],

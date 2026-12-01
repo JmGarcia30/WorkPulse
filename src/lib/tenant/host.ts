@@ -1,3 +1,4 @@
+import { SAGA_SLUG, LEGACY_SAGA_SLUG } from './saga';
 export type PlatformHost =
   | { kind: 'public'; hostname: string }
   | { kind: 'discovery'; hostname: string }
@@ -70,7 +71,7 @@ export function tenantOrigin(slug: string) {
 }
 
 export function databaseSlugForTenant(slug: string) {
-  return slug === 'saga' ? 'st-aloysius' : slug;
+  return slug === LEGACY_SAGA_SLUG ? SAGA_SLUG : slug;
 }
 
 export function publicOrigin() {
@@ -78,6 +79,9 @@ export function publicOrigin() {
 }
 
 export function usesTemporaryPathTenancy(host: string) {
+  if (process.env.WORKPULSE_DEPLOYMENT === 'aws-evaluation' && process.env.WORKPULSE_PATH_TENANCY === '1') {
+    try { return normalizeAuthority(host) === normalizeAuthority(new URL(publicOrigin()).host); } catch { return false; }
+  }
   if (isOwnProductionDeployment(host)) return true;
   try {
     const publicHost = normalizeHostname(new URL(publicOrigin()).host);

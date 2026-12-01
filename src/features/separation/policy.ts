@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { Temporal } from '@js-temporal/polyfill';
 import { SeparationNoticeCompliance } from '@prisma/client';
 import { z } from 'zod';
@@ -39,7 +40,7 @@ export const DEFAULT_CLEARANCE = [
 ];
 
 export function resolveSeparationPolicy(organizationSlug: string, storedPolicy?: unknown): SeparationPolicy {
-  const saga = organizationSlug === 'st-aloysius';
+  const saga = isSagaOrganizationSlug(organizationSlug);
   const configured = saga ? null : readOrganizationResignationPolicy(storedPolicy)?.policy;
   return {
     key: saga ? 'SAGA_EXIT_V1' : configured ? 'ORGANIZATION_EXIT_V1' : 'BASE_EXIT_V1_NOTICE_UNCONFIGURED',

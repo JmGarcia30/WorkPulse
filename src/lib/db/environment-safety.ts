@@ -43,7 +43,8 @@ export function databaseTarget(env: Environment = process.env): DatabaseIdentity
     project: env.WORKPULSE_DB_PROJECT_ID || '', branch: env.WORKPULSE_DB_BRANCH_ID || '',
     endpoint: env.WORKPULSE_DB_ENDPOINT_ID || '', database: env.WORKPULSE_DB_DATABASE || '',
   };
-  const previewTargets = [payrollQuickflowPreviewDatabase, applicantArchivePreviewDatabase];
+  const awsEvaluationDatabase: DatabaseIdentity = { project: 'raspy-brook-05391578', branch: 'br-dawn-grass-biw90lew', endpoint: 'ep-soft-river-biggpw3d', database: 'workpulse_eval' };
+  const previewTargets = [payrollQuickflowPreviewDatabase, applicantArchivePreviewDatabase, ...(env.WORKPULSE_DEPLOYMENT === 'aws-evaluation' ? [awsEvaluationDatabase] : [])];
   const approvedSyntheticPreview = env.VERCEL_ENV === 'preview' &&
     previewTargets.some(approved => Object.keys(approved).every(key =>
       target[key as keyof DatabaseIdentity] === approved[key as keyof DatabaseIdentity]));
@@ -57,8 +58,9 @@ export function databaseTarget(env: Environment = process.env): DatabaseIdentity
   try {
     const url = new URL(env.DATABASE_URL || '');
     // Exact hostname check also rejects alternate hosts and URL routing overrides.
-    const directHost = `${target.endpoint}.c-3.ap-southeast-1.aws.neon.tech`;
-    const poolHost = `${target.endpoint}-pooler.c-3.ap-southeast-1.aws.neon.tech`;
+    const proxy = target.project === 'raspy-brook-05391578' ? 'c-5.ap-southeast-1.aws.neon.tech' : 'c-3.ap-southeast-1.aws.neon.tech';
+    const directHost = `${target.endpoint}.${proxy}`;
+    const poolHost = `${target.endpoint}-pooler.${proxy}`;
     if (!['postgres:', 'postgresql:'].includes(url.protocol) || ![directHost, poolHost].includes(url.hostname) ||
         decodeURIComponent(url.pathname.slice(1)) !== target.database || url.hash ||
         (url.port && url.port !== '5432') || !url.username || !url.password ||

@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -109,10 +110,10 @@ export default async function ApplyPage({ params, searchParams }: ApplyPageProps
         <div className="rounded-xl border p-5 text-xs text-left space-y-2">
           <div className="font-bold flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[var(--tenant-accent)]" />
-            <span>{org.slug === 'st-aloysius' ? 'Next Step: SAGA Institutional Credential Submission' : 'Next Step: Email verification and document submission'}</span>
+            <span>{isSagaOrganizationSlug(org.slug) ? 'Next Step: SAGA Institutional Credential Submission' : 'Next Step: Email verification and document submission'}</span>
           </div>
           <p className={styles.hint}>
-            {org.slug === 'st-aloysius' ? 'In accordance with the SAGA Institutional Hiring Policy, candidates must submit the required credentials for their position for review by the Head of the Department.' : 'Verify your application email to view the documents requested by this organization and upload them securely.'}
+            {isSagaOrganizationSlug(org.slug) ? 'In accordance with the SAGA Institutional Hiring Policy, candidates must submit the required credentials for their position for review by the Head of the Department.' : 'Verify your application email to view the documents requested by this organization and upload them securely.'}
           </p>
         </div>
 

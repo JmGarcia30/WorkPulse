@@ -1,10 +1,11 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { consumeAuthenticationAttempt } from '@/features/platform-admin/service';
 import { platformEmail } from '@/features/platform-admin/credentials';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
-import { databaseSlugForTenant, parsePlatformHost, publicOrigin } from '@/lib/tenant/host';
+import { databaseSlugForTenant, parsePlatformHost, publicOrigin, usesTemporaryPathTenancy } from '@/lib/tenant/host';
 import { encryptSecret, decryptSecret } from './crypto';
 import { emailMessage } from './messages';
 import { organizationTestEmail } from './test-email-template';
@@ -24,17 +25,18 @@ async function actorContext(tx: Prisma.TransactionClient, actor: EmailActor) {
 export async function integrationStatus(db: PrismaClient, actor: EmailActor) {
   const user = await actorContext(db as unknown as Prisma.TransactionClient, actor);
   const status = await db.organizationEmailIntegration.findUnique({ where: { organizationId: actor.organizationId }, select: { email: true, status: true, lastError: true, retryAt: true, lastSentAt: true, testedAt: true, recruitmentGmailActive: true } });
-  return { legacySaga: user.organization.slug === 'st-aloysius', connection: status };
+  return { legacySaga: isSagaOrganizationSlug(user.organization.slug), connection: status };
 }
-function workspaceBase(slug: string, supplied?: string) {
+export function workspaceBase(slug: string, supplied?: string) {
   if (!supplied) return workspaceActivationOrigin(slug);
   const url = new URL(supplied), host = parsePlatformHost(url.host);
   const validTenant = host.kind === 'tenant' && databaseSlugForTenant(host.slug) === slug && url.pathname === '/';
-  const validSagaPath = slug === 'st-aloysius' && host.kind === 'public' && url.pathname === '/saga';
-  if ((!validTenant && !validSagaPath) || url.protocol !== new URL(publicOrigin()).protocol || url.username || url.password || url.search || url.hash) throw new EmailIntegrationError('FORBIDDEN');
-  return validSagaPath ? url.origin + '/saga' : url.origin;
+  const validSagaPath = isSagaOrganizationSlug(slug) && host.kind === 'public' && url.pathname === '/saga';
+  const validSharedPath = host.kind === 'public' && usesTemporaryPathTenancy(url.host) && url.pathname === '/w/' + slug && !['saga', 'st-aloysius'].includes(slug);
+  if ((!validTenant && !validSagaPath && !validSharedPath) || url.protocol !== new URL(publicOrigin()).protocol || url.username || url.password || url.search || url.hash) throw new EmailIntegrationError('FORBIDDEN');
+  return validSagaPath || validSharedPath ? url.origin + url.pathname : url.origin;
 }
-function tenantUrl(slug: string, step: string, state: string, supplied?: string) { return workspaceBase(slug, supplied).replace(/\/saga$/, '') + '/api/email-integration/google/' + step + '?state=' + encodeURIComponent(state); }
+export function tenantUrl(slug: string, step: string, state: string, supplied?: string) { return new URL(workspaceBase(slug, supplied)).origin + '/api/email-integration/google/' + step + '?state=' + encodeURIComponent(state); }
 async function attempt(tx: Prisma.TransactionClient, state: string, stage: string) {
   if (!opaque(state)) throw new EmailIntegrationError('INVALID_OAUTH_STATE');
   const row = await tx.organizationEmailOAuthAttempt.findUnique({ where: { stateHash: hash(state) } });
@@ -143,7 +145,7 @@ async function sendInTransaction(tx: Prisma.TransactionClient, organizationId: s
     if (!org) return { success: false, code: 'NOT_CONNECTED' };
     const record = await tx.organizationEmailIntegration.findUnique({ where: { organizationId } });
     if (input.expectedSender && (input.expectedSender.mode !== 'gmail' || input.expectedSender.email !== record?.email)) return { success: false, code: 'STALE_PREVIEW' };
-    if (org.slug === 'st-aloysius' && !testActor && !record?.recruitmentGmailActive) return { success: false, code: 'SAGA_GMAIL_NOT_ACTIVE' };
+    if (isSagaOrganizationSlug(org.slug) && !testActor && !record?.recruitmentGmailActive) return { success: false, code: 'SAGA_GMAIL_NOT_ACTIVE' };
     if (!record?.credentials || !record.email) return { success: false, code: record?.status === 'RECONNECT_REQUIRED' ? 'RECONNECT_REQUIRED' : 'NOT_CONNECTED' };
     if (record.retryAt && record.retryAt > new Date()) return { success: false, code: 'SENDING_LIMIT' };
     try {
@@ -173,7 +175,7 @@ export async function setSagaRecruitmentSender(db: PrismaClient, actor: EmailAct
   return db.$transaction(async tx => {
     await lock(tx, actor.organizationId);
     const user = await actorContext(tx, actor);
-    if (user.organization.slug !== 'st-aloysius') throw new EmailIntegrationError('SAGA_ONLY');
+    if (!isSagaOrganizationSlug(user.organization.slug)) throw new EmailIntegrationError('SAGA_ONLY');
     const record = await tx.organizationEmailIntegration.findUnique({ where: { organizationId: actor.organizationId } });
     if (useGmail && (!record?.testedAt || !record.credentials || !record.email || record.status !== 'CONNECTED')) throw new EmailIntegrationError('SUCCESSFUL_TEST_REQUIRED');
     await tx.organizationEmailIntegration.upsert({ where: { organizationId: actor.organizationId }, create: { organizationId: actor.organizationId, recruitmentGmailActive: false }, update: { recruitmentGmailActive: useGmail } });
@@ -183,7 +185,7 @@ export async function sendSagaRecruitmentEmail(db: PrismaClient, organizationId:
   const delivery = await db.$transaction(async tx => {
     await lock(tx, organizationId);
     const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { slug: true } });
-    if (org?.slug !== 'st-aloysius') throw new EmailIntegrationError('SAGA_ONLY');
+    if (!isSagaOrganizationSlug(org?.slug)) throw new EmailIntegrationError('SAGA_ONLY');
     const record = await tx.organizationEmailIntegration.findUnique({ where: { organizationId } });
     if (input.expectedSender && (input.expectedSender.mode === 'gmail') !== !!record?.recruitmentGmailActive) return { success: false, code: 'STALE_PREVIEW' };
     if (!record?.recruitmentGmailActive) return null;

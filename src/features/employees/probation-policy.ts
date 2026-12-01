@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { z } from 'zod';
 import { EmploymentCategory } from '@prisma/client';
 
@@ -26,7 +27,7 @@ const snapshotSchema = z.object({
 });
 export type ProbationPolicySnapshot = z.infer<typeof snapshotSchema>;
 export function isSagaProbationOrganization(organization: { slug: string } | null | undefined) {
-  return organization?.slug === 'st-aloysius';
+  return isSagaOrganizationSlug(organization?.slug);
 }
 export function resolveOfferProbationPolicy(organization: { id: string; slug: string; probationPolicy?: unknown }, category: EmploymentCategory): ProbationPolicySnapshot {
   if (isSagaProbationOrganization(organization)) {

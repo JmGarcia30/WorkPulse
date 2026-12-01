@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 // Internal server-side implementation. Browser entry points must use service.ts,
 // whose context resolver reads the authenticated session and request tenant.
 import { createHash } from 'node:crypto';
@@ -59,7 +60,7 @@ export function createSeparationService(db: PrismaClient, resolveContext: () => 
   async function getResignationPolicySettings() {
     return run(async (tx, context, slug) => {
       const organization = await tx.organization.findUniqueOrThrow({ where: { id: context.organizationId }, select: { resignationPolicy: true } });
-      return { locked: slug === 'st-aloysius', canEdit: context.role === Role.HR_ADMIN && slug !== 'st-aloysius',
+      return { locked: isSagaOrganizationSlug(slug), canEdit: context.role === Role.HR_ADMIN && !isSagaOrganizationSlug(slug),
         configured: readOrganizationResignationPolicy(organization.resignationPolicy),
         policy: resolveSeparationPolicy(slug, organization.resignationPolicy) };
     });
@@ -69,7 +70,7 @@ export function createSeparationService(db: PrismaClient, resolveContext: () => 
     const input = parseInput(organizationResignationPolicySchema, raw);
     return run(async (tx, context, slug) => {
       if (context.role !== Role.HR_ADMIN) throw new SeparationError('FORBIDDEN', 'Only the organization HR Administrator can configure resignation notice requirements.');
-      if (slug === 'st-aloysius') throw new SeparationError('INVALID_STATE', 'SAGA uses its existing approved institutional notice policy.');
+      if (isSagaOrganizationSlug(slug)) throw new SeparationError('INVALID_STATE', 'SAGA uses its existing approved institutional notice policy.');
       await tx.organization.update({ where: { id: context.organizationId }, data: { resignationPolicy: {
         version: 1, policy: input, configuredById: context.userId, configuredAt: clock().toISOString(),
       } } });

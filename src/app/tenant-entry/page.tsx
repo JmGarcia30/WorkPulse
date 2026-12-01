@@ -1,3 +1,4 @@
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -20,7 +21,7 @@ import styles from './tenant-entry.module.css';
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = await requireRequestTenant();
-  return tenant.slug === 'st-aloysius' ? {
+  return isSagaOrganizationSlug(tenant.slug) ? {
     title: 'St. Aloysius Gonzaga Academy | Institutional Workspace',
     description: 'Official workforce operations, faculty portal, and career opportunities for St. Aloysius Gonzaga Academy, Inc.',
   } : { title: `${tenant.displayName} | WorkPulse workspace`, description: 'Secure organization workspace.' };
@@ -36,7 +37,7 @@ export default async function TenantEntryPage() {
 
   // Shared public landing for all non-SAGA tenants. Content and colors are
   // organization-scoped; SAGA retains its established institutional page.
-  if (tenant.slug !== 'st-aloysius') return <TenantTheme branding={tenant}>
+  if (!isSagaOrganizationSlug(tenant.slug)) return <TenantTheme branding={tenant}>
     <div className="min-h-screen bg-[var(--tenant-tint)] text-[var(--wp-text)]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-7">
         <Link href={`/w/${tenant.slug}`} className="flex items-center gap-3 font-bold">

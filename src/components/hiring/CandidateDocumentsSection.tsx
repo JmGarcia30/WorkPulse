@@ -1,4 +1,5 @@
 'use client';
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 
 import { DialogFrame } from '@/components/ui/DialogFrame';
 
@@ -317,7 +318,7 @@ export function CandidateDocumentsSection({
             const hasFile = Boolean(doc.fileName);
 
             const displayTitle = doc.title;
-            const subtitle = organizationSlug === 'st-aloysius' ? getDocumentSubtitle(doc.type, doc.notes) : (doc.notes || 'Document requested by your hiring team');
+            const subtitle = isSagaOrganizationSlug(organizationSlug) ? getDocumentSubtitle(doc.type, doc.notes) : (doc.notes || 'Document requested by your hiring team');
 
             // Minimalist badge configuration matching target image
             let badgeLabel = 'Pending';

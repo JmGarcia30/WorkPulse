@@ -1,3 +1,4 @@
+import { SAGA_SLUG } from '@/lib/tenant/saga';
 import { approvedPlan } from '@/features/subscriptions/approved-plans';
 ﻿import Link from 'next/link';
 import { prisma } from '@/lib/db/prisma';
@@ -14,7 +15,7 @@ export default async function PlatformSubscriptionsPage({ searchParams }: { sear
     prisma.organization.findMany({ where: organizationId ? { id: organizationId } : {}, include: { subscription: true }, orderBy: { name: 'asc' }, take: 100 }),
     prisma.subscriptionRequest.findMany({ where: { ...(organizationId ? { organizationId } : {}), status: 'PENDING' }, include: { organization: { select: { name: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
     prisma.subscriptionEvent.findMany({ where: organizationId ? { organizationId } : {}, include: { organization: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 100 }),
-    prisma.organization.findUnique({ where: { slug: 'st-aloysius' }, include: { subscription: true } }),
+    prisma.organization.findUnique({ where: { slug: SAGA_SLUG }, include: { subscription: true } }),
   ]);
   const sagaActive = !!saga?.subscription && isCurrentEntitlement(saga.subscription) && saga.subscription.source === 'COMPLIMENTARY';
   return <div className="platform-section-gap">
