@@ -1,5 +1,12 @@
 import { TenantLink } from '@/components/ui/TenantLink';
 import { ForecastPanel, RecommendationPanel } from '@/features/analytics/ForecastPanel';
+import {
+  AttendanceTrendChart,
+  DepartmentDonutChart,
+  PayrollBarChart,
+  RecruitmentPipelineChart,
+} from '@/features/analytics/AnalyticsCharts';
+import { Briefcase, CalendarCheck, Clock, Users, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -78,7 +85,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     ]}/></Section>}
     <p className="text-sm">Pro includes full attendance, leave, payroll and probation analytics and the existing analytics PDF report/export. Standard employee and attendance reports remain available in their modules.</p>
   </div>;
-  const { workforce, attendance, leave, payroll, employment } = data;
+  const { workforce, attendance, leave, payroll, employment, recruitment } = data;
   const presetLink = (preset: string) => `/dashboard/analytics?${new URLSearchParams({ preset, category: range.category ?? 'ALL' })}`;
   const exportLink = `/api/reports/analytics?${new URLSearchParams({
     preset: range.preset,
@@ -92,10 +99,52 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <header><p className="wp-eyebrow">Workforce insights</p><h1 className="wp-page-title mt-1">HR Analytics</h1><p className="mt-2 text-sm text-[var(--wp-text-muted)]">Stored WorkPulse records for {range.from} to {range.to}. Dates use {data.timeZone}.</p></header>
     {filterError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{filterError} Showing This Month instead.</p>}
     {navigation}
-    {view === 'predictive' ? <ForecastPanel data={data.forecasts} /> : view === 'prescriptive' ? <RecommendationPanel data={data.forecasts} /> : <>
+    {view === 'predictive' ? <ForecastPanel forecasts={data.forecasts} /> : view === 'prescriptive' ? <RecommendationPanel forecasts={data.forecasts} /> : <>
     <div className="wp-card p-4"><div className="mb-4 flex flex-wrap items-center gap-2"><Link href={presetLink('this-month')} aria-current={range.preset === 'this-month' ? 'page' : undefined} className={range.preset === 'this-month' ? 'wp-button-primary' : 'wp-button-secondary'}>This Month</Link><Link href={presetLink('last-month')} aria-current={range.preset === 'last-month' ? 'page' : undefined} className={range.preset === 'last-month' ? 'wp-button-primary' : 'wp-button-secondary'}>Last Month</Link><span className="text-xs text-[var(--wp-text-muted)]">Or apply a custom range (maximum 366 days).</span></div>
       <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analytics filters"><input type="hidden" name="preset" value="custom" /><label className="wp-label">From<input className="wp-input mt-1" type="date" name="from" required defaultValue={range.from} /></label><label className="wp-label">To<input className="wp-input mt-1" type="date" name="to" required defaultValue={range.to} /></label><label className="wp-label">Employee type<select className="wp-input mt-1" name="category" defaultValue={range.category}><option value="ALL">All</option><option value="TEACHING">Teaching</option><option value="NON_TEACHING">Non-Teaching</option></select></label><div className="flex items-end"><button className="wp-button-primary">Apply Custom Range</button></div></form>
       <p className="mt-3 text-xs text-[var(--wp-text-muted)]">Employee type uses current employment for workforce, attendance, leave, payroll and employment insights; recruitment forecasts are organization-wide. Workforce and employment actions show the current position; date filters apply to conversions, attendance dates, leave dates, and payroll pay dates.</p>
+    </div>
+
+    <section aria-label="Workforce summary KPIs" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {[
+        { label: 'Active employees', value: workforce.active, sub: `${workforce.teaching} teaching · ${workforce.nonTeaching} non-teaching`, Icon: Users },
+        { label: 'Attendance rate', value: attendance.rate === null ? 'N/A' : `${attendance.rate}%`, sub: `${attendance.presentDays} present · ${attendance.absentDays} absent`, Icon: Clock },
+        { label: 'Leave requests', value: leave.requests, sub: `${leave.approved} approved · ${leave.pending} pending`, Icon: CalendarCheck },
+        { label: 'Finalized periods', value: payroll.finalizedPeriods, sub: `${payroll.finalizedEntries} finalized entries`, Icon: Wallet },
+        { label: 'Hiring applications', value: recruitment.total, sub: `${employment.activeProbationCases} active probation`, Icon: Briefcase },
+      ].map(({ label, value, sub, Icon }) => (
+        <div key={label} className="wp-card flex items-start justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[var(--wp-text-muted)]">{label}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--wp-text)]">{value}</p>
+            <p className="mt-1 truncate text-[11px] text-[var(--wp-text-muted)]">{sub}</p>
+          </div>
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--tenant-primary, #7A1C2E) 12%, transparent)',
+              color: 'var(--tenant-primary, #7A1C2E)',
+            }}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </div>
+      ))}
+    </section>
+
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Section title="Attendance Trend" note="Daily finalized attendance rate (%) across the selected period.">
+        <AttendanceTrendChart data={attendance.trend} />
+      </Section>
+      <Section title="Employee Department Distribution" note="Active employees grouped by current department assignment.">
+        <DepartmentDonutChart data={workforce.departments} />
+      </Section>
+      <Section title="Recruitment & Hiring Pipeline" note="Organization-wide applications submitted in the selected range by current stage.">
+        <RecruitmentPipelineChart stages={recruitment.stages} total={recruitment.total} />
+      </Section>
+      <Section title="Payroll Distribution" note="Finalized gross and net payroll across recent periods in the selected range.">
+        <PayrollBarChart periods={payroll.periods} />
+      </Section>
     </div>
 
     <Section title="Workforce Overview" note="Each employee is counted once. Classification uses the latest employment effective today; historical and future appointments are excluded.">

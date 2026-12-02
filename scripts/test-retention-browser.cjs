@@ -89,7 +89,7 @@ module.exports = async function verify({ db, org, hr, job, manager, foreign }) {
     await capture('descriptive');
     await navigate('/dashboard/analytics?view=predictive', "document.body.innerText.includes('Estimated weekly application volume') && document.body.innerText.includes('Insufficient historical data') && document.body.innerText.includes('Export predictive analytics PDF')", 'predictive forecast and insufficient attendance history');
     await capture('predictive');
-    await navigate('/dashboard/analytics?view=prescriptive', "document.body.innerText.includes('Reserve recruiter screening time') && document.body.innerText.includes('Review recruitment pipeline') && document.body.innerText.includes('Export prescriptive analytics PDF')", 'prescriptive analytics');
+    await navigate('/dashboard/analytics?view=prescriptive', "document.body.innerText.includes('Reserve recruiter screening time') && document.body.innerText.includes('Open Recruitment Pipeline') && document.body.innerText.includes('Export prescriptive analytics PDF')", 'prescriptive analytics');
     await capture('prescriptive');
     const report = await browser.evaluate(`(async()=>{
       const link=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Export prescriptive analytics PDF'));

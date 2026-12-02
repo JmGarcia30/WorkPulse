@@ -36,6 +36,7 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
         where: { effectiveFrom: { lte: asOf }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: asOf } }] },
         orderBy: [{ effectiveFrom: 'desc' }, { id: 'asc' }], take: 1,
         select: {
+          department: true,
           employmentCategory: true, employmentStatus: true,
           probation: { select: { probationStatus: true, decision: true, expectedEndAt: true } },
         },
@@ -63,7 +64,7 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
     ? Prisma.sql`AND e."id" IN (${Prisma.join(filteredEmployees.map(employee => employee.id))})`
     : Prisma.sql`AND FALSE`;
 
-  const [attendanceTotals, lateLeaders, leaveGroups, approvedUnits, leaveTypes, periods, entryCounts, payrollGroups, employees, forecasts] = await Promise.all([
+  const [attendanceTotals, attendanceDaily, lateLeaders, leaveGroups, approvedUnits, leaveTypes, periods, entryCounts, payrollGroups, recruitmentGroups, employees, forecasts] = await Promise.all([
     // Keep distinct finalized-workday and tardiness predicates inside SQL FILTERs.
     // Grouped results are bounded by status/disposition, not attendance history size.
     db.$queryRaw<AttendanceAggregate[]>(Prisma.sql`
@@ -77,6 +78,19 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
         AND d."attendanceDate" >= ${range.from}::date AND d."attendanceDate" <= ${range.to}::date
         ${sqlCohort}
       GROUP BY d."attendanceStatus", d."disposition"
+    `),
+    db.$queryRaw<Array<{ date: string; present: bigint; absent: bigint; incomplete: bigint; late: bigint }>>(Prisma.sql`
+      SELECT to_char(d."attendanceDate", 'YYYY-MM-DD') AS "date",
+        COUNT(*) FILTER (WHERE d."finalizedAt" IS NOT NULL AND d."disposition" = 'NORMAL' AND d."attendanceStatus" = 'PRESENT') AS "present",
+        COUNT(*) FILTER (WHERE d."finalizedAt" IS NOT NULL AND d."disposition" = 'NORMAL' AND d."attendanceStatus" = 'ABSENT') AS "absent",
+        COUNT(*) FILTER (WHERE d."finalizedAt" IS NOT NULL AND d."disposition" = 'NORMAL' AND d."attendanceStatus" = 'INCOMPLETE') AS "incomplete",
+        COUNT(*) FILTER (WHERE d."disposition" = 'NORMAL' AND d."attendanceStatus" NOT IN ('REST_DAY', 'NO_SCHEDULE') AND d."lateSeconds" > 0) AS "late"
+      FROM "DailyAttendanceRecord" d JOIN "Employee" e ON e."id" = d."employeeId"
+      WHERE d."organizationId" = ${organizationId} AND e."organizationId" = ${organizationId}
+        AND d."attendanceDate" >= ${range.from}::date AND d."attendanceDate" <= ${range.to}::date
+        ${sqlCohort}
+      GROUP BY d."attendanceDate"
+      ORDER BY "date" ASC
     `),
     db.dailyAttendanceRecord.groupBy({
       by: ['employeeId'], where: { ...attendanceWhere, disposition: 'NORMAL', attendanceStatus: { notIn: ['REST_DAY', 'NO_SCHEDULE'] }, lateSeconds: { gt: 0 } },
@@ -110,6 +124,11 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
         ${sqlCohort}
       GROUP BY pe."payrollPeriodId", pe."calculationSnapshot" #>> '{compensation,currency}'
     `),
+    db.application.groupBy({
+      by: ['status'],
+      where: { job: { organizationId }, appliedAt: { gte: range.fromInstant, lt: range.throughInstant } },
+      _count: { _all: true },
+    }),
     employeesPromise,
     readForecasts(db, organizationId, actor.timeZone, filteredEmployees ? filteredEmployees.map(employee => employee.id) : null, asOf),
   ]);
@@ -173,6 +192,24 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
         return {
           employeeNumber: employee.employeeNumber, employeeName: `${employee.firstName} ${employee.lastName}`, count: group._count.employeeId, lateMinutes: group._sum.lateSeconds == null ? null : Number((group._sum.lateSeconds / 60).toFixed(1)) };
       }),
+      trend: attendanceDaily.map(row => {
+        const present = Number(row.present), absent = Number(row.absent), incomplete = Number(row.incomplete);
+        const total = present + absent + incomplete;
+        return {
+          date: row.date,
+          present,
+          absent,
+          incomplete,
+          late: Number(row.late),
+          rate: total ? Number((100 * present / total).toFixed(1)) : null,
+        };
+      }),
+    },
+    recruitment: {
+      total: recruitmentGroups.reduce((sum, group) => sum + group._count._all, 0),
+      stages: recruitmentGroups
+        .map(group => ({ status: group.status, count: group._count._all }))
+        .sort((a, b) => b.count - a.count || a.status.localeCompare(b.status)),
     },
     leave: {
       requests: leaveGroups.reduce((sum, group) => sum + group._count._all, 0), pending: requestCount('PENDING'), approved: requestCount('APPROVED'), rejected: requestCount('REJECTED'),
@@ -202,10 +239,18 @@ async function readAnalyticsData(session: UserSessionPayload | null, db: Prisma.
   };
 }
 
-function summarizeWorkforce(cohort: Array<{employeeStatus:EmployeeStatus;createdAt:Date;employmentRecords:Array<{employmentCategory:EmploymentCategory;employmentStatus:string}>}>,range:{fromInstant:Date;throughInstant:Date}) {
+function summarizeWorkforce(cohort: Array<{employeeStatus:EmployeeStatus;createdAt:Date;employmentRecords:Array<{department?:string|null;employmentCategory:EmploymentCategory;employmentStatus:string}>}>,range:{fromInstant:Date;throughInstant:Date}) {
   const countStatus=(status:EmployeeStatus)=>cohort.filter(employee=>employee.employeeStatus===status).length;
   const active=cohort.filter(employee=>employee.employeeStatus==='ACTIVE');
   const categoryCount=(category:EmploymentCategory)=>active.filter(employee=>employee.employmentRecords[0]?.employmentCategory===category).length;
+  const deptCounts = new Map<string, number>();
+  for (const employee of active) {
+    const dept = employee.employmentRecords[0]?.department?.trim() || 'Unassigned';
+    deptCounts.set(dept, (deptCounts.get(dept) ?? 0) + 1);
+  }
+  const departments = [...deptCounts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   return {
       active: active.length, teaching: categoryCount('TEACHING'), nonTeaching: categoryCount('NON_TEACHING'),
       probationary: active.filter(employee => employee.employmentRecords[0]?.employmentStatus === 'PROBATIONARY').length,
@@ -213,6 +258,7 @@ function summarizeWorkforce(cohort: Array<{employeeStatus:EmployeeStatus;created
       unclassified: active.filter(employee => !employee.employmentRecords[0]).length,
       inactive: countStatus('INACTIVE'), separated: countStatus('SEPARATED'),
       conversions: cohort.filter(employee => employee.createdAt >= range.fromInstant && employee.createdAt < range.throughInstant).length,
+      departments,
   };
 }
 

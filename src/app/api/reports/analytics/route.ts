@@ -4,6 +4,8 @@ import { getSession } from '@/lib/auth/session';
 import { canViewAnalytics } from '@/lib/permissions/rbac';
 import { prisma } from '@/lib/db/prisma';
 import { fileResponse, pdfDocument } from '@/features/reports/export-utils';
+import { localStorageProvider } from '@/lib/storage';
+import { formatStatusLabel } from '@/lib/ui/format-status';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,23 +32,44 @@ export async function GET(request: Request) {
     // Reuse the dashboard's tenant-scoped analytics read model and date validation.
     const [data, organization] = await Promise.all([
       getAnalytics(filters),
-      prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { name: true, branding: { select: { displayName: true, primaryColor: true } } } }),
+      prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { name: true, branding: { select: { displayName: true, primaryColor: true, accentColor: true, logoStorageKey: true } } } }),
     ]);
+    let logo: { bytes: Uint8Array; contentType: string } | null = null;
+    if (organization.branding?.logoStorageKey) {
+      try {
+        const stored = await localStorageProvider.get(organization.branding.logoStorageKey);
+        logo = { bytes: new Uint8Array(stored.buffer), contentType: stored.contentType };
+      } catch {
+        logo = null;
+      }
+    }
     const rawView = params.get('view');
     const view = rawView === 'descriptive' || rawView === 'predictive' || rawView === 'prescriptive' ? rawView : 'all';
-    const { range, workforce, attendance, leave, payroll, employment } = data;
+    const { range, workforce, attendance, leave, payroll, employment, recruitment } = data;
     const descriptiveSections = [
-      { heading: 'Workforce', lines: [
-        'Active: ' + workforce.active + ' | Inactive: ' + workforce.inactive + ' | Separated: ' + workforce.separated,
-        'Teaching: ' + workforce.teaching + ' | Non-teaching: ' + workforce.nonTeaching,
-        'Probationary: ' + workforce.probationary + ' | Regular: ' + workforce.regular,
-        'New conversions in range: ' + workforce.conversions,
-      ] },
+      {
+        heading: 'Workforce & Department Distribution',
+        bars: workforce.departments.slice(0, 6).map(d => ({ label: d.name, value: d.count })),
+        lines: [
+          'Active: ' + workforce.active + ' | Inactive: ' + workforce.inactive + ' | Separated: ' + workforce.separated,
+          'Teaching: ' + workforce.teaching + ' | Non-teaching: ' + workforce.nonTeaching,
+          'Probationary: ' + workforce.probationary + ' | Regular: ' + workforce.regular,
+          'New conversions in range: ' + workforce.conversions,
+        ],
+      },
       { heading: 'Attendance', lines: [
         'Recorded days: ' + attendance.recordedDays + ' | Present: ' + attendance.presentDays + ' | Absent: ' + attendance.absentDays,
         'Incomplete days: ' + attendance.incompleteDays + ' | Late occurrences: ' + attendance.lateOccurrences,
         'Attendance rate: ' + (attendance.rate === null ? 'N/A' : attendance.rate.toFixed(1) + '%'),
       ] },
+      {
+        heading: 'Recruitment & Hiring Pipeline',
+        bars: recruitment.stages.slice(0, 6).map(s => ({ label: formatStatusLabel(s.status), value: s.count })),
+        lines: [
+          'Total applications in range: ' + recruitment.total,
+          ...(recruitment.stages.length === 0 ? ['No applications submitted in the selected period.'] : []),
+        ],
+      },
       { heading: 'Leave', lines: [
         'Requests: ' + leave.requests + ' | Pending: ' + leave.pending + ' | Approved: ' + leave.approved,
         'Rejected: ' + leave.rejected + ' | Withdrawn: ' + leave.withdrawn + ' | Cancelled: ' + leave.cancelled,
@@ -118,6 +141,8 @@ export async function GET(request: Request) {
       title: titles[view],
       organization: organization.branding?.displayName || organization.name,
       brandColor: organization.branding?.primaryColor,
+      accentColor: organization.branding?.accentColor,
+      logo,
       period: range.from + ' to ' + range.to + ' | ' + data.timeZone + ' | ' + (range.category && range.category !== 'ALL' ? range.category : 'All employee types'),
       sections,
     });
