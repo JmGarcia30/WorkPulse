@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 if (!['workpulse-retention', 'workpulse-combined'].includes(path.basename(root).toLowerCase())) throw Error('RETENTION_WORKTREE_REQUIRED');
 const local = path.join(root, '.retention-local');
+const artifacts = path.join(local, 'review-artifacts');
+fs.mkdirSync(artifacts, { recursive: true });
 const directory = fs.mkdtempSync(path.join(local, 'db-'));
 const url = 'postgresql://retention:local-test-only@127.0.0.1:55432/workpulse_retention_disposable';
 Object.assign(process.env, { DATABASE_URL: url, NODE_ENV: 'test' });
@@ -48,6 +50,13 @@ async function main() {
   const domain = require('../src/features/retention/domain.ts');
   assert.equal(domain.addCalendarMonths(new Date('2024-01-31T12:30:00Z'), 1).toISOString(), '2024-02-29T12:30:00.000Z');
   assert.equal(domain.addCalendarMonths(new Date('2024-02-29T00:00:00Z'), 12).toISOString(), '2025-02-28T00:00:00.000Z');
+  const leap = new Date('2024-02-29T12:30:00Z');
+  assert.equal(domain.addRetentionDuration(leap, { amount: 1, unit: 'days' }).toISOString(), '2024-03-01T12:30:00.000Z');
+  assert.equal(domain.addRetentionDuration(leap, { amount: 1, unit: 'years' }).toISOString(), '2025-02-28T12:30:00.000Z');
+  const jan = new Date('2024-01-31T12:30:00Z');
+  assert.equal(domain.addRetentionDuration(jan, { amount: 1, unit: 'months' }).toISOString(), domain.addRetentionDuration(jan, 1).toISOString());
+  assert.equal(domain.addRetentionDuration(jan, { amount: 30, unit: 'days' }).toISOString(), '2024-03-01T12:30:00.000Z');
+  assert(!domain.periodsSchema.safeParse({ ...domain.proposedPeriods, activeEmployees: { amount: 101, unit: 'years' } }).success);
   assert.equal(domain.reviewTiming(null, 12).status, 'Review required: missing lifecycle date');
   assert.equal(domain.reviewTiming(new Date(), undefined).status, 'Policy approval required');
   assert.equal(domain.reviewTiming(new Date('2025-01-01'), 12, new Date('2026-01-01')).status, 'Review required');
@@ -227,10 +236,10 @@ async function main() {
   pass('Closed, active, separated and hired policies use lifecycle evidence; holds propagate to linked rows and release preserves records/documents/employment');
   const payrollRegression = await require('./test-payroll-presentation.ts').runPayrollPresentation(db);
   assert(payrollRegression.passed);
-  fs.writeFileSync(path.join(root, 'docs/retention/payroll-ess-results.json'), JSON.stringify({ passed: true, assertions: payrollRegression.assertions, isolatedLocalDatabase: true }, null, 2) + '\n');
+  fs.writeFileSync(path.join(artifacts, 'payroll-ess-results.json'), JSON.stringify({ passed: true, assertions: payrollRegression.assertions, isolatedLocalDatabase: true }, null, 2) + '\n');
   pass('Payroll generation/finalization, HR and ESS payslip parity, tenant/role restrictions and immutable snapshots');
   const result = { passed: true, checks, database: { host: '127.0.0.1', port: 55432, name: 'workpulse_retention_disposable', productionAccessed: false }, checkedAt: new Date().toISOString() };
-  fs.writeFileSync(path.join(root, 'docs/retention/integration-results.json'), JSON.stringify(result, null, 2) + '\n');
+  fs.writeFileSync(path.join(artifacts, 'integration-results.json'), JSON.stringify(result, null, 2) + '\n');
   if (process.env.RETENTION_BROWSER === '1') { Module._load = original; await require('./test-retention-browser.cjs')({ db, org, hr, job, manager, foreign }); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

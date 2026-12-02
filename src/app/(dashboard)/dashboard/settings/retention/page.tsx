@@ -3,11 +3,12 @@ import { connection } from 'next/server';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { WorkspacePanel } from '@/components/ui/Workspace';
 import { TenantLink } from '@/components/ui/TenantLink';
-import { categories, labels, proposedPeriods, periodsSchema, canManageRetention } from '@/features/retention/domain';
+import { labels, proposedPeriods, periodsSchema, canManageRetention } from '@/features/retention/domain';
 import { proposedNotice } from '@/features/retention/notice';
 import { retentionDashboard, PAGE_SIZE } from '@/features/retention/read-model';
+import { PolicyEditor } from '@/features/retention/PolicyEditor';
 import { RetentionActionForm } from '@/features/retention/ActionForm';
-import { saveRetentionPolicyAction, recordRetentionReviewAction } from '@/features/retention/actions';
+import { recordRetentionReviewAction } from '@/features/retention/actions';
 
 const inputClass = 'wp-input w-full';
 export default async function RetentionPage({ searchParams }: { searchParams: Promise<{ after?: string; employeeAfter?: string; auditAfter?: string; view?: string }> }) {
@@ -26,18 +27,12 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
     <header className="space-y-2"><p className="wp-eyebrow">HR / Organization settings</p><h1 className="wp-page-title">Data Retention</h1><p className="text-sm text-[var(--wp-text-muted)]">Configure review periods and preserve records while disposal remains subject to a separate approved workflow.</p></header>
     <TenantLink href="/dashboard/organization" className="text-sm underline">Organization Settings</TenantLink>
     <div className="wp-card p-5 space-y-2 text-sm"><strong>Review only - no automatic deletion or anonymization</strong><p>Active employees are always preserved. Employment, payroll, statutory records, legal holds, shared applicant identities and associated uploads require assessment before any future disposal. A review note never clears this queue.</p><p>Proposed settings and draft wording are starting points for organization and legal review. They are not a statement of legal compliance.</p></div>
-    <WorkspacePanel title="Organization policy and public privacy notice" description={policy ? 'Approved policy revision ' + policy.version + ' | ' + policy.approvedAt.toISOString() : 'No approved policy. Proposed settings below are inactive; approve a notice before accepting new applications.'}>
-      <RetentionActionForm key={policy?.version ?? 0} action={saveRetentionPolicyAction} label="Approve and publish policy">
-        <input type="hidden" name="expectedVersion" value={policy?.version ?? 0} />
-        <div className="grid gap-4 sm:grid-cols-2">{categories.map(category => <label key={category} className="block text-sm space-y-1"><span>{labels[category]} - calendar months</span><input className={inputClass} name={category} type="number" min={1} max={1200} required defaultValue={periods[category]} /></label>)}</div>
-        <p className="text-xs text-[var(--wp-text-muted)]">Anchors: rejected/withdrawn status event; job closure/archive event for other closed applications; employee creation/latest status event for active review; completed separation effective date for separated employees and employment-linked recruitment. Missing dates require manual review. Employment-linked recruitment has no expiry while employment continues or separation is unresolved. Calendar months are calculated in UTC, clamped to month end.</p>
-        <label className="block text-sm space-y-1"><span>Privacy notice version (change when notice text changes)</span><input className={inputClass} name="noticeVersion" maxLength={80} required defaultValue={policy?.noticeVersion ?? '1.0'} /></label>
-        <label className="block text-sm space-y-1"><span>Complete organization Data Privacy Notice</span><textarea className={inputClass} name="noticeBody" rows={12} minLength={100} maxLength={20000} required defaultValue={policy?.noticeBody ?? proposedNotice(organization.name, organization.contactEmail)} /></label>
-        <p className="text-xs text-[var(--wp-text-muted)]">Confirm the privacy contact, purposes, processing grounds, recipients, transfers, rights procedure and record-specific preservation rules. Add any necessary optional processing consent as a separate workflow before using it.</p>
-        <label className="block text-sm space-y-1"><span>Organization approval / review reference and reason</span><textarea className={inputClass} name="approvalReference" rows={2} minLength={10} maxLength={2000} required /></label>
-        <label className="block text-sm"><input name="approved" type="checkbox" value="approved" required /> I confirm organization approval of these settings and this notice for publication.</label>
-      </RetentionActionForm>
+    <WorkspacePanel title="Policy overview" description={policy ? 'Published notice ' + policy.noticeVersion + ' · Approved policy revision ' + policy.version : 'Unpublished. Publish an approved notice to accept new applications.'}>
+      {policy && <p className="text-sm">Published <time dateTime={policy.approvedAt.toISOString()}>{policy.approvedAt.toISOString().slice(0, 10)} UTC</time></p>}
     </WorkspacePanel>
+    <PolicyEditor key={policy?.version ?? 0} version={policy?.version ?? 0} periods={periods}
+      noticeVersion={policy?.noticeVersion ?? '1.0'} noticeBody={policy?.noticeBody ?? proposedNotice(organization.name, organization.contactEmail)}
+      draftKey={['workpulse-retention-draft', actor.organizationId, actor.userId, policy?.version ?? 0].join(':')} />
     <WorkspacePanel title="Retention review queue" description={'Showing up to ' + PAGE_SIZE + ' applications and ' + PAGE_SIZE + ' employees per page. Filters and counts apply to this page. Continue through all pages to review the organization.'}>
       <nav aria-label="Review filters" className="flex flex-wrap gap-4 text-sm mb-4"><TenantLink className="underline" href={link({ view: '' })}>All ({data.rows.length})</TenantLink><TenantLink className="underline" href={link({ view: 'due' })}>Requiring review ({data.rows.filter(row => row.status.startsWith('Review required')).length})</TenantLink><TenantLink className="underline" href={link({ view: 'approaching' })}>Approaching ({data.rows.filter(row => row.status.startsWith('Approaching')).length})</TenantLink></nav>
       <div className="space-y-3">{visible.length === 0 && <p className="text-sm">No matching records on this page.</p>}{visible.map(row => {

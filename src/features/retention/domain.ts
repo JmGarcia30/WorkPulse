@@ -10,7 +10,18 @@ export const labels: Record<Category, string> = {
   hiredApplications: 'Hired applicants linked to employment',
 };
 const months = z.number().int().min(1).max(1200);
-export const periodsSchema = z.object({ rejectedWithdrawn: months, closedApplications: months, activeEmployees: months, separatedEmployees: months, hiredApplications: months }).strict();
+export const durationUnits = ['days', 'months', 'years'] as const;
+export const durationLimits = { days: 36525, months: 1200, years: 100 } as const;
+const durationSchema = z.object({
+  amount: z.number().int().min(1),
+  unit: z.enum(durationUnits),
+}).strict().refine(duration => duration.amount <= durationLimits[duration.unit], { path: ['amount'] });
+const periodSchema = z.union([months, durationSchema]);
+export type RetentionPeriod = z.infer<typeof periodSchema>;
+export const periodsSchema = z.object({ rejectedWithdrawn: periodSchema, closedApplications: periodSchema, activeEmployees: periodSchema, separatedEmployees: periodSchema, hiredApplications: periodSchema }).strict();
+export function retentionDuration(period: RetentionPeriod) {
+  return typeof period === 'number' ? { amount: period, unit: 'months' as const } : period;
+}
 export type Periods = z.infer<typeof periodsSchema>;
 // Discussion proposals only; never applied until the organization approves.
 export const proposedPeriods: Periods = { rejectedWithdrawn: 12, closedApplications: 24, activeEmployees: 12, separatedEmployees: 120, hiredApplications: 120 };
@@ -36,10 +47,19 @@ export function addCalendarMonths(date: Date, months: number) {
   result.setUTCDate(Math.min(day, last));
   return result;
 }
-export function reviewTiming(anchor: Date | null, months: number | undefined, now = new Date()) {
-  if (!months) return { dueAt: null, status: 'Policy approval required' };
+export function addRetentionDuration(anchor: Date, period: RetentionPeriod) {
+  const { amount, unit } = retentionDuration(period);
+  if (unit === 'days') {
+    const date = new Date(anchor);
+    date.setUTCDate(date.getUTCDate() + amount);
+    return date;
+  }
+  return addCalendarMonths(anchor, unit === 'years' ? amount * 12 : amount);
+}
+export function reviewTiming(anchor: Date | null, period: RetentionPeriod | undefined, now = new Date()) {
+  if (!period) return { dueAt: null, status: 'Policy approval required' };
   if (!anchor) return { dueAt: null, status: 'Review required: missing lifecycle date' };
-  const dueAt = addCalendarMonths(anchor, months);
+  const dueAt = addRetentionDuration(anchor, period);
   return { dueAt, status: dueAt <= now ? 'Review required' : dueAt.getTime() <= now.getTime() + 30 * 86400000 ? 'Approaching review (30 days)' : 'Scheduled' };
 }
 export function applicationCategory(input: { status: string; linked: boolean; jobStatus: string }): Category | null {

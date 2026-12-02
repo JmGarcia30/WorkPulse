@@ -1,4 +1,5 @@
-import { ForecastPanel } from '@/features/analytics/ForecastPanel';
+import { TenantLink } from '@/components/ui/TenantLink';
+import { ForecastPanel, RecommendationPanel } from '@/features/analytics/ForecastPanel';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -26,10 +27,35 @@ function money(amount: string, currency: string) {
   catch { return `${currency} ${amount}`; }
 }
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<AnalyticsFilters> }) {
+const views = {
+  descriptive: ['Descriptive Analytics', 'What happened?'],
+  predictive: ['Predictive Analytics', 'What is likely to happen next?'],
+  prescriptive: ['Prescriptive Analytics', 'What action is recommended?'],
+} as const;
+type AnalyticsView = keyof typeof views;
+
+function AnalyticsNavigation({ view, filters }: { view: AnalyticsView; filters: URLSearchParams }) {
+  return <nav aria-label="Analytics views" className="grid gap-2 sm:grid-cols-3">
+    {(Object.keys(views) as AnalyticsView[]).map(key => {
+      const query = new URLSearchParams(filters);
+      query.set('view', key);
+      return <TenantLink key={key} href={'/dashboard/analytics?' + query}
+        aria-current={view === key ? 'page' : undefined}
+        className={'rounded-lg px-4 py-3 text-center ' + (view === key ? 'wp-button-primary' : 'wp-button-secondary')}>
+        <span>
+          <span className="block font-semibold">{views[key][0]}</span>
+          <span className="mt-1 block text-xs font-normal">{views[key][1]}</span>
+        </span>
+      </TenantLink>;
+    })}
+  </nav>;
+}
+
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<AnalyticsFilters & { view?: string }> }) {
   const user = await getBackOfficeReadContext();
   if (!canViewAnalytics(user)) redirect('/dashboard');
   const params = await searchParams;
+  const view = params.view === 'predictive' || params.view === 'prescriptive' ? params.view : 'descriptive';
   let data;
   let filterError: string | null = null;
   try { data = await getAnalyticsPageData(params); }
@@ -38,27 +64,35 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     filterError = error.message;
     data = await getAnalyticsPageData();
   }
+  const { range } = data;
+  const filters = new URLSearchParams({ preset: range.preset, from: range.from, to: range.to, category: range.category ?? 'ALL' });
+  const navigation = <AnalyticsNavigation view={view} filters={filters} />;
   if(data.level==='BASIC')return <div className="space-y-5">
     <header><p className="wp-eyebrow">Workforce insights</p><h1 className="wp-page-title mt-1">HR Analytics</h1><p className="mt-2 text-sm">Basic analytics: workforce summary for {data.range.from} to {data.range.to}. Dates use {data.timeZone}.</p></header>
     {filterError&&<p role="alert" className="wp-alert-danger">{filterError} Showing This Month instead.</p>}
+    {navigation}
+    {view !== 'descriptive' ? <p role="status" className="wp-card p-5 text-sm">This view is available with an active Pro subscription.</p> :
     <Section title="Workforce Overview" note="Current employee and employment status, using the existing workforce summary calculation."><Summary items={[
       ['Total employees',data.workforce.active + data.workforce.inactive + data.workforce.separated],['Active',data.workforce.active],['Inactive',data.workforce.inactive],['Separated',data.workforce.separated],
       ['Teaching',data.workforce.teaching],['Non-teaching',data.workforce.nonTeaching],['Probationary',data.workforce.probationary],['Regular',data.workforce.regular],['New employees in range',data.workforce.conversions],
-    ]}/></Section>
+    ]}/></Section>}
     <p className="text-sm">Pro includes full attendance, leave, payroll and probation analytics and the existing analytics PDF report/export. Standard employee and attendance reports remain available in their modules.</p>
   </div>;
-  const { range, workforce, attendance, leave, payroll, employment } = data;
-  const presetLink = (preset: string) => `/dashboard/analytics?${new URLSearchParams({ preset, category: range.category })}`;
+  const { workforce, attendance, leave, payroll, employment } = data;
+  const presetLink = (preset: string) => `/dashboard/analytics?${new URLSearchParams({ preset, category: range.category ?? 'ALL' })}`;
   const exportLink = `/api/reports/analytics?${new URLSearchParams({
     preset: range.preset,
     from: range.from,
     to: range.to,
-    category: range.category,
+    category: range.category ?? 'ALL',
+    view,
   })}`;
   return <div className="space-y-5">
-    <div><Link href={exportLink} prefetch={false} className="wp-button-secondary">Export analytics PDF</Link></div>
+
     <header><p className="wp-eyebrow">Workforce insights</p><h1 className="wp-page-title mt-1">HR Analytics</h1><p className="mt-2 text-sm text-[var(--wp-text-muted)]">Stored WorkPulse records for {range.from} to {range.to}. Dates use {data.timeZone}.</p></header>
     {filterError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{filterError} Showing This Month instead.</p>}
+    {navigation}
+    {view === 'predictive' ? <ForecastPanel data={data.forecasts} /> : view === 'prescriptive' ? <RecommendationPanel data={data.forecasts} /> : <>
     <div className="wp-card p-4"><div className="mb-4 flex flex-wrap items-center gap-2"><Link href={presetLink('this-month')} aria-current={range.preset === 'this-month' ? 'page' : undefined} className={range.preset === 'this-month' ? 'wp-button-primary' : 'wp-button-secondary'}>This Month</Link><Link href={presetLink('last-month')} aria-current={range.preset === 'last-month' ? 'page' : undefined} className={range.preset === 'last-month' ? 'wp-button-primary' : 'wp-button-secondary'}>Last Month</Link><span className="text-xs text-[var(--wp-text-muted)]">Or apply a custom range (maximum 366 days).</span></div>
       <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analytics filters"><input type="hidden" name="preset" value="custom" /><label className="wp-label">From<input className="wp-input mt-1" type="date" name="from" required defaultValue={range.from} /></label><label className="wp-label">To<input className="wp-input mt-1" type="date" name="to" required defaultValue={range.to} /></label><label className="wp-label">Employee type<select className="wp-input mt-1" name="category" defaultValue={range.category}><option value="ALL">All</option><option value="TEACHING">Teaching</option><option value="NON_TEACHING">Non-Teaching</option></select></label><div className="flex items-end"><button className="wp-button-primary">Apply Custom Range</button></div></form>
       <p className="mt-3 text-xs text-[var(--wp-text-muted)]">Employee type uses current employment for workforce, attendance, leave, payroll and employment insights; recruitment forecasts are organization-wide. Workforce and employment actions show the current position; date filters apply to conversions, attendance dates, leave dates, and payroll pay dates.</p>
@@ -84,7 +118,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </div>
     </Section>
 
-    <ForecastPanel data={data.forecasts} />
+
 
     <Section title="Leave Analytics" note="Request counts include leave dates overlapping the range. Approved units sum finalized H5 day charges inside the range, including requests filed earlier. Cancelled, rejected and pending requests do not contribute approved units.">
       <Summary items={[
@@ -111,5 +145,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       ]} />
       <div><h3 className="mb-3 text-sm font-bold">Upcoming Employment Actions</h3><div className="wp-table-wrap"><table className="wp-table"><thead><tr><th>Employee</th><th>Type</th><th>Current review status</th><th>Relevant date</th><th>Action needed</th></tr></thead><tbody>{employment.actions.map(action => <tr key={action.employeeId}><td><Link className="block font-semibold underline" href={`/dashboard/employees/${action.employeeId}`}>{action.employeeName}</Link><span className="text-xs text-[var(--wp-text-muted)]">{action.employeeNumber}</span></td><td>{formatStatusLabel(action.category)}</td><td>{formatStatusLabel(action.status)}</td><td>{action.date}</td><td>{action.action}</td></tr>)}{employment.actions.length === 0 && <tr><td colSpan={5}>No probation reviews are due or approaching.</td></tr>}</tbody></table></div><p className="mt-2 text-xs text-[var(--wp-text-muted)]">Showing up to 20 actions, earliest date first. Teaching appointment dates use the stored probation end date.</p></div>
     </Section>
+    </>}
+    <div className="flex justify-end"><TenantLink href={exportLink} prefetch={false} className="wp-button-secondary">Export {view} analytics PDF</TenantLink></div>
   </div>;
 }

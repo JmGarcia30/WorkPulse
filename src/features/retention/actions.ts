@@ -22,7 +22,11 @@ export async function saveRetentionPolicyAction(_previous: RetentionActionState,
     await savePolicy(actor, {
       expectedVersion: Number(form.get('expectedVersion')),
       noticeVersion: String(form.get('noticeVersion') || ''), noticeBody: String(form.get('noticeBody') || ''),
-      periods: Object.fromEntries(categories.map(key => [key, Number(form.get(key))])) as import('./domain').Periods,
+      periods: Object.fromEntries(categories.map(key => {
+        const amount = Number(form.get(key));
+        const unit = form.get(key + 'Unit');
+        return [key, unit === null ? amount : { amount, unit }];
+      })),
       approvalReference: String(form.get('approvalReference') || ''), approved: form.get('approved') === 'approved',
     });
     revalidatePath('/dashboard/settings/retention');

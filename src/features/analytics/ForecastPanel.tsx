@@ -1,3 +1,4 @@
+import { TenantLink } from '@/components/ui/TenantLink';
 import type { readForecasts } from './forecast-read-model';
 import type { Forecast } from './forecast';
 
@@ -16,10 +17,25 @@ function ForecastCard({ title, forecast }: { title: string; forecast: Forecast }
   </article>;
 }
 export function ForecastPanel({ data }: { data: Awaited<ReturnType<typeof readForecasts>> }) {
-  return <section className="wp-card space-y-5 p-5" aria-label="Predictive and prescriptive analytics">
-    <header><h2 className="text-lg font-bold">Forecasts and HR recommendations</h2><p className="mt-1 text-xs leading-relaxed text-[var(--wp-text-muted)]">History: {data.historyFrom} to {data.historyTo}; timezone: {data.timeZone}. Generated {data.generatedAt}. Forecasts use the latest completed weeks independently of the descriptive date filter. The forecast week starts this Monday; any current-week observations are excluded.</p></header>
+  return <section className="wp-card space-y-5 p-5" aria-label="Predictive analytics">
+    <header><h2 className="text-lg font-bold">Attendance and recruitment forecasts</h2><p className="mt-1 text-xs leading-relaxed text-[var(--wp-text-muted)]">Historical observations: {data.historyFrom} to {data.historyTo}; timezone: {data.timeZone}. Generated {data.generatedAt}. Forecasts use the latest completed weeks independently of the descriptive date filter. The forecast week starts this Monday; any current-week observations are excluded.</p></header>
     <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2"><ForecastCard title="Attendance forecast" forecast={data.attendance} /><ForecastCard title="Recruitment application-volume forecast" forecast={data.recruitment} /></div>
     <p className="text-xs text-[var(--wp-text-muted)]">Attendance uses finalized present / (present + absent + incomplete) normal workday records, with at least 10 records across 3 dates each week. Leave, rest days, open and missing records are excluded. Employee type uses the current employment cohort. Recruitment counts all retained applications, including archived applications, across this organization regardless of employee type. Weeks without retained application records remain unknown and prevent forecasting because recording completeness cannot be verified. Deleted or imported history can distort results. Neither forecast models seasonality, holidays, future schedules, job openings or staffing changes.</p>
-    <div className="space-y-3"><h3 className="font-bold">Suggested HR responses</h3>{data.recommendations.length ? <ul className="space-y-3">{data.recommendations.map(item => <li key={item.kind}><p className="text-sm font-semibold">{item.action}</p><p className="mt-1 text-xs text-[var(--wp-text-muted)]">{item.evidence}</p></li>)}</ul> : <p className="text-sm text-[var(--wp-text-muted)]">No verified actionable trend. Sufficient history, a material observed change, matching forecast direction and backtest performance at least as good as the baseline are required.</p>}<p className="text-xs text-[var(--wp-text-muted)]">Planning support only. HR must verify data completeness and operational context before acting. These rules create no individual risk scores and make no employment decisions.</p></div>
+  </section>;
+}
+
+export function RecommendationPanel({ data }: { data: Awaited<ReturnType<typeof readForecasts>> }) {
+  return <section className="wp-card space-y-4 p-5" aria-labelledby="recommended-actions">
+    <h2 id="recommended-actions" className="text-lg font-bold">Suggested HR responses</h2>
+    {data.recommendations.length ? <ul className="divide-y divide-[var(--tenant-border)]">
+      {data.recommendations.map(item => <li key={item.kind} className="space-y-2 py-3">
+        <h3 className="font-semibold">{item.action}</h3>
+        <p className="text-sm">{item.evidence}</p>
+        <TenantLink className="text-sm font-semibold underline" href={item.kind === 'attendance' ? '/dashboard/attendance' : '/dashboard/hiring/applicants'}>
+          {item.kind === 'attendance' ? 'Review attendance' : 'Review recruitment pipeline'}
+        </TenantLink>
+      </li>)}
+    </ul> : <p role="status" className="text-sm">No supported recommendation for the current history. A recommendation needs sufficient observations, a meaningful change, and a forecast that performs at least as well as the recent baseline.</p>}
+    <p className="text-xs">Use these findings for planning. HR reviews the context and makes all employment decisions.</p>
   </section>;
 }

@@ -28,8 +28,13 @@ export function fileResponse(body: string | Uint8Array, fileName: string, format
   });
 }
 
-export type PdfSection = { heading: string; lines: string[] };
-export type PdfReport = { title: string; organization: string; period: string; sections: PdfSection[] };
+type PdfTrend = {
+  observed: Array<{ label: string; value: number | null }>;
+  forecast: { label: string; value: number | null };
+  unit: string;
+};
+export type PdfSection = { heading: string; lines: string[]; trend?: PdfTrend };
+export type PdfReport = { title: string; organization: string; period: string; sections: PdfSection[]; brandColor?: string | null };
 
 function pdfText(value: string): string {
   // Built-in Helvetica cannot render arbitrary Unicode, so sanitize unsupported glyphs.
@@ -45,6 +50,10 @@ export async function pdfDocument(report: PdfReport): Promise<Uint8Array> {
   const left = 46;
   const right = 46;
   const usableWidth = width - left - right;
+  const hex = report.brandColor?.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  const headerColor = hex
+    ? rgb(parseInt(hex[1], 16) / 255, parseInt(hex[2], 16) / 255, parseInt(hex[3], 16) / 255)
+    : rgb(0.28, 0.35, 0.47);
   let page: PDFPage;
   let y = height - 44;
   let pageNumber = 0;
@@ -53,7 +62,7 @@ export async function pdfDocument(report: PdfReport): Promise<Uint8Array> {
     page = doc.addPage([width, height]);
     pageNumber += 1;
     y = height - 44;
-    page.drawText('WORKPULSE  /  HR REPORT', { x: left, y, size: 9, font: bold, color: rgb(0.28, 0.35, 0.47) });
+    page.drawText('WORKPULSE  /  HR REPORT', { x: left, y, size: 9, font: bold, color: headerColor });
     page.drawLine({ start: { x: left, y: y - 11 }, end: { x: width - right, y: y - 11 }, thickness: 0.7, color: rgb(0.75, 0.78, 0.83) });
     page.drawText('Page ' + pageNumber, { x: width - right - 50, y: 28, size: 9, font: regular, color: rgb(0.4, 0.45, 0.52) });
     y -= 34;
@@ -89,16 +98,56 @@ export async function pdfDocument(report: PdfReport): Promise<Uint8Array> {
     }
     y -= opts.gap ?? 2;
   }
+
+  function drawTrend(trend: PdfTrend) {
+    const points = [...trend.observed, trend.forecast];
+    const values = points.flatMap(point => point.value === null ? [] : [point.value]);
+    if (!values.length) return;
+    const maximum = trend.unit === '%' ? 100 : Math.max(1, ...values);
+    const top = y - 18;
+    const bottom = top - 92;
+    const historyColor = rgb(0.13, 0.28, 0.45);
+    const forecastColor = rgb(0.63, 0.21, 0.22);
+    const x = (index: number) => left + 37 + index * (usableWidth - 51) / Math.max(1, points.length - 1);
+    const vertical = (value: number) => bottom + value / maximum * 92;
+    page.drawText('Observed weeks', { x: left + 37, y, size: 8, font: bold, color: historyColor });
+    page.drawText('Forecast week', { x: width - right - 69, y, size: 8, font: bold, color: forecastColor });
+    for (const mark of [0, maximum / 2, maximum]) {
+      const level = vertical(mark);
+      page.drawLine({ start: { x: x(0), y: level }, end: { x: width - right, y: level }, color: rgb(0.83, 0.85, 0.88), thickness: 0.5 });
+      const label = Number.isInteger(mark) ? String(mark) : mark.toFixed(1);
+      page.drawText(label + trend.unit, { x: left, y: level - 2, size: 8, font: regular });
+    }
+    trend.observed.forEach((point, index) => {
+      if (point.value === null) return;
+      const previous = trend.observed[index - 1]?.value;
+      const position = { x: x(index), y: vertical(point.value) };
+      if (previous !== null && previous !== undefined) page.drawLine({
+        start: { x: x(index - 1), y: vertical(previous) }, end: position, thickness: 1.25, color: historyColor,
+      });
+      page.drawCircle({ ...position, size: 2, color: historyColor });
+    });
+    if (trend.forecast.value !== null) {
+      const position = { x: x(points.length - 1), y: vertical(trend.forecast.value) };
+      page.drawRectangle({ x: position.x - 3, y: position.y - 3, width: 6, height: 6, color: forecastColor });
+    }
+    page.drawText(pdfText(trend.observed[0]?.label ?? ''), { x: x(0), y: bottom - 12, size: 8, font: regular });
+    page.drawText(pdfText(trend.forecast.label), { x: width - right - 50, y: bottom - 12, size: 8, font: regular });
+    y = bottom - 24;
+  }
   newPage();
   write(report.title, { bold: true, size: 18, gap: 9 });
   write('Organization: ' + report.organization, { size: 10 });
   write('Period: ' + report.period, { size: 10 });
   write('Generated: ' + new Date().toISOString(), { size: 9, gap: 16 });
   for (const section of report.sections) {
-    if (y < 115) newPage();
+    const remainingLines = section.lines.reduce((count, line) => count + wrap(line, regular, 9).length, 0);
+    const minimum = section.trend ? 248 : Math.min(230, 96 + remainingLines * 14);
+    if (y < minimum) newPage();
     write(section.heading, { bold: true, size: 12, gap: 7 });
+    if (section.trend) drawTrend(section.trend);
     for (const line of section.lines) write(line, { size: 9, gap: 2 });
     y -= 10;
   }
-  return doc.save();
+  return doc.save({ useObjectStreams: false });
 }
