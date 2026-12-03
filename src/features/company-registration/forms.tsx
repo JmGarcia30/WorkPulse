@@ -63,7 +63,7 @@ export function CompanyRegistrationForm() {
       <li>{checks.unpredictable ? 'Met' : 'Required'} · Avoid repeated or predictable patterns</li>
       <li>{fields.confirmation && fields.password === fields.confirmation ? 'Met' : 'Required'} · Passwords match</li>
     </ul>
-    <p className="text-sm text-[var(--wp-text-muted)]">We will create your workspace after you verify your email with a six-digit code.</p>
+    <p className="text-sm text-[var(--wp-text-muted)]">Verify your email with a six-digit code to continue to onboarding.</p>
     <button disabled={pending} type="submit">{pending ? 'Sending verification…' : 'Create company workspace'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
     {state.email && <a href={'/register/verify#email=' + encodeURIComponent(state.email)}>Continue to verification or resend your code</a>}
@@ -137,7 +137,7 @@ export function CompanyVerificationForm() {
     </fieldset>}
     <RegistrationPassword name="registrationPassword" optional />
     <p id="cross-browser-help" className="text-xs text-[var(--wp-text-muted)]">On another device or browser, enter the password you chose when registering. This protects your workspace from registrations made by someone else.</p>
-    <button disabled={pending || resending || (!token && digits.join('').length !== 6)} type="submit">{pending ? 'Creating your workspace…' : 'Verify Email'}</button>
+    <button disabled={pending || resending || (!token && digits.join('').length !== 6)} type="submit">{pending ? 'Verifying email…' : 'Verify Email'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
     <button formAction={resendAction} formNoValidate disabled={pending || resending || seconds > 0 || !email} type="submit">{resending ? 'Sending…' : seconds > 0 ? `Resend Code in ${seconds}s` : 'Resend Code'}</button>
     {resend.error && <p role="alert" className={styles.errorMessage}>{resend.error}</p>}

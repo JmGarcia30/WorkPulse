@@ -135,6 +135,18 @@ export async function activateSubscription(db: PrismaClient, administratorId: st
   });
 }
 
+export async function activateWorkspaceApplicationSubscription(tx: Tx, administratorId: string, input: {
+  organizationId: string; planTier: 'BASIC' | 'PRO'; durationMonths: number;
+}, now: Date) {
+  await administrator(tx, administratorId);
+  await lock(tx, input.organizationId);
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'subscription-plan:' + input.planTier}, 0))::text`;
+  const plan = await tx.subscriptionPlan.findUnique({ where: { tier: input.planTier } });
+  if (!plan?.active) throw new Error('SUBSCRIPTION_PLAN_UNAVAILABLE');
+  return activate(tx, { ...input, durationMonths: months.parse(input.durationMonths), administratorId, source: 'MANUAL',
+    reviewNote: 'Approved workspace application. No payment or automatic renewal recorded.' }, now);
+}
+
 export async function grantSagaPro(db: PrismaClient, administratorId: string, organizationId: string) {
   id.parse(organizationId);
   return db.$transaction(async tx => {

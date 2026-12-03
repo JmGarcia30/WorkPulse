@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building2, LayoutDashboard, ScrollText, UserRound, Plus, CreditCard } from 'lucide-react';
+import { Building2, ClipboardList, LayoutDashboard, ScrollText, UserRound, Plus, CreditCard } from 'lucide-react';
 
 const items = [
   { href: '/platform', label: 'Overview', icon: LayoutDashboard, exact: true },
   { href: '/platform/organizations', label: 'Organizations', icon: Building2 },
+  { href: '/platform/applications', label: 'Organization Applications', icon: ClipboardList },
   { href: '/platform/subscriptions', label: 'Subscriptions', icon: CreditCard },
   { href: '/platform/audit-logs', label: 'Audit Logs', icon: ScrollText },
   { href: '/platform/settings', label: 'My Account', icon: UserRound },

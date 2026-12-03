@@ -665,6 +665,7 @@ model CompanyRegistration {
   verifiedAt     DateTime?
   organizationId String? @unique
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  workspaceApplication WorkspaceApplication?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -675,6 +676,37 @@ enum OrganizationInvitationStatus {
   PENDING
   ACTIVATED
   REVOKED
+}
+
+enum WorkspaceApplicationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model WorkspaceApplication {
+  registrationId String @id
+  registration CompanyRegistration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  slug String
+  status WorkspaceApplicationStatus @default(DRAFT)
+  configuration Json @default("{}")
+  logo Bytes?
+  logoMimeType String?
+  sessionHash String? @unique
+  sessionExpiresAt DateTime?
+  submittedAt DateTime?
+  reviewedAt DateTime?
+  reviewedById String?
+  rejectionReason String?
+  planTier SubscriptionTier?
+  durationMonths Int?
+  consentVersion String?
+  notificationStatus OrganizationInvitationDelivery?
+  notificationAttemptAt DateTime?
+
+  @@index([status, submittedAt])
+  @@index([slug, status])
 }
 
 enum OrganizationInvitationDelivery {
@@ -757,6 +789,12 @@ model Organization {
   finalPayAudits       EmployeeFinalPayAudit[]
   employeeNumberPrefix String?
   timeZone             String   @default("UTC")
+  industry             String?
+  workforceSize        String?
+  departments          String[] @default([])
+  jobPositions         String[] @default([])
+  employmentTypes      String[] @default([])
+  defaultPayFrequency  PayFrequency?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

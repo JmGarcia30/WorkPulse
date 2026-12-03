@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { hash, compare } from 'bcryptjs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
-import { initializeOrganization, OrganizationOnboardingError, workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
+import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
+import { openApplication } from '@/features/organization-onboarding/drafts';
 import { consumeAuthenticationAttempt } from '@/features/platform-admin/service';
 import { platformEmail } from '@/features/platform-admin/credentials';
 import { parsePlatformHost, publicOrigin } from '@/lib/tenant/host';
@@ -61,7 +62,7 @@ async function emailProof(db: PrismaClient, record: { id: string; email: string;
     success = (await sender({ to: record.email, organizationName: record.companyName, expiresAt: invitation.expiresAt,
       code: invitation.code, verificationUrl: verificationOrigin() + '/register/verify' })).success;
   } catch { /* Never retain provider errors or secret-bearing message content. */ }
-  await db.companyRegistration.updateMany({ where: { id: record.id, otpHash: invitation.hash, verifiedAt: null }, data: { deliveryStatus: success ? 'SENT' : 'FAILED' } });
+  await db.companyRegistration.updateMany({ where: { id: record.id, otpHash: invitation.hash, organizationId: null }, data: { deliveryStatus: success ? 'SENT' : 'FAILED' } });
   if (!success) fail('DELIVERY_FAILED', 'We could not send your verification email. Your workspace has not been created. Try sending again after 60 seconds.');
 }
 
@@ -102,8 +103,8 @@ export async function resendCompanyVerification(db: PrismaClient, email: string,
   let invitation = issueRegistrationOtp(parsed.data);
   const record = await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'tenant-login-email:' + parsed.data}, 0))::text`;
-    const previous = await tx.companyRegistration.findUnique({ where: { email: parsed.data } });
-    if (!previous || previous.verifiedAt || !previous.passwordHash) return null;
+    const previous = await tx.companyRegistration.findUnique({ where: { email: parsed.data }, include: { workspaceApplication: { select: { status: true } } } });
+    if (!previous?.passwordHash || (previous.verifiedAt && previous.workspaceApplication?.status !== 'DRAFT')) return null;
     const sameBrowser = isActivationTokenFormatValid(browserProof) && previous.browserHash === hashActivationToken(browserProof);
     if (!sameBrowser && !(registrationPassword.length >= 14 && await compare(registrationPassword, previous.passwordHash))) {
       fail('INVALID_VERIFICATION', 'Use the registration password to resend from another browser.');
@@ -154,18 +155,11 @@ export async function verifyCompanyRegistration(db: PrismaClient, token: string,
 }
 
 async function completeRegistration(tx: Prisma.TransactionClient, record: { id: string; companyName: string; administratorName: string; email: string; passwordHash: string | null }) {
-    if (!record.passwordHash) fail('USED_CODE', 'This registration has already been verified. Sign in to your workspace.');
+  if (!record.passwordHash) fail('USED_CODE', 'This registration has already been verified.');
     const slug = await availableSlug(tx, record.companyName);
-    let org;
-    try {
-      ({ org } = await initializeOrganization(tx, { name: record.companyName, slug, contactEmail: record.email, timeZone: 'UTC', administratorEmail: record.email }, { name: record.administratorName, passwordHash: record.passwordHash }));
-    } catch (error) {
-      if (error instanceof OrganizationOnboardingError && error.code === 'EMAIL_IN_USE') fail('EMAIL_IN_USE', 'This email already has a workspace account. Sign in using your existing workspace.');
-      throw error;
-    }
-    await tx.companyRegistration.update({ where: { id: record.id }, data: { organizationId: org.id, verifiedAt: new Date(), tokenHash: null, otpHash: null, otpNonce: null, passwordHash: null } });
-    await tx.platformOrganizationAudit.create({ data: { organizationId: org.id, action: 'SELF_SERVICE_ORGANIZATION_VERIFIED', operationKey: record.id } });
-    return { loginUrl: workspaceActivationOrigin(org.slug) + '/login?registered=1' };
+  const session = await openApplication(tx, record.id, slug);
+  await tx.companyRegistration.update({ where: { id: record.id }, data: { verifiedAt: new Date(), tokenHash: null, otpHash: null, otpNonce: null } });
+  return { session };
 }
 
 async function verifyOtp(db: PrismaClient, email: string, code: string, browserProof: string, password: string) {
@@ -176,10 +170,10 @@ async function verifyOtp(db: PrismaClient, email: string, code: string, browserP
   // Return failures from the transaction, then throw AFTER committing the counter.
   const outcome = await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'tenant-login-email:' + parsed.data}, 0))::text`;
-    const record = await tx.companyRegistration.findUnique({ where: { email: parsed.data } });
+    const record = await tx.companyRegistration.findUnique({ where: { email: parsed.data }, include: { workspaceApplication: { select: { status: true } } } });
     const error = (code: string, message: string) => ({ error: { code, message } });
     if (!record) return error('INVALID_VERIFICATION', 'Invalid email or code. Use the latest code from your email.');
-    if (record.verifiedAt) return error('USED_CODE', 'This registration has already been verified. Sign in to your workspace.');
+    if (record.verifiedAt && (record.workspaceApplication?.status !== 'DRAFT' || !record.otpHash)) return error('USED_CODE', 'This code has already been used. Resume onboarding or request a new code.');
     if (!record.otpHash || !record.otpNonce) return error('LEGACY_LINK', 'Use your pending verification link, or resend to receive a six-digit code.');
     if (record.expiresAt <= new Date()) return error('EXPIRED_CODE', 'Your code has expired. Request a new code.');
     if (record.deliveryStatus !== 'SENT') return error('DELIVERY_UNCONFIRMED', 'Delivery of this code could not be confirmed. Request a new code.');

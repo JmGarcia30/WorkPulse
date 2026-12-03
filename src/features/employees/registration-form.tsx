@@ -1,11 +1,16 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState, useId, useState } from 'react';
 import { registerExistingEmployeeAction, changeEmployeeAccessRoleAction, linkExistingEmployeeAccountAction } from './registration-actions';
 import { accessRoleLabels } from '@/lib/auth/access-roles';
 import { TenantLink } from '@/components/ui/TenantLink';
 
 type ExistingAccount = { id:string;name:string;email:string;role:string };
-export function EmployeeRegistrationForm({ registrationKey,managementRoles,existingAccounts }: { registrationKey:string;managementRoles:boolean;existingAccounts:ExistingAccount[] }) {
+type WorkforceDefaults = { departments: string[]; jobPositions: string[]; employmentTypes: string[]; defaultPayFrequency: string | null };
+export function EmployeeRegistrationForm({ registrationKey, managementRoles, existingAccounts, workforce }: {
+  registrationKey: string; managementRoles: boolean; existingAccounts: ExistingAccount[]; workforce?: WorkforceDefaults | null;
+}) {
+  const listPrefix = useId();
+  const lists = { department: workforce?.departments, jobTitle: workforce?.jobPositions, employmentType: workforce?.employmentTypes };
   const [state,action,pending] = useActionState(registerExistingEmployeeAction,{});
   const [selectedRole, setSelectedRole] = useState<keyof typeof accessRoleLabels>('EMPLOYEE');
   const [existingAccountId, setExistingAccountId] = useState('');
@@ -30,19 +35,22 @@ export function EmployeeRegistrationForm({ registrationKey,managementRoles,exist
     }
   }
   return <form action={action} className="wp-card space-y-6 p-5 sm:p-6" aria-busy={pending}>
+    {Object.entries(lists).map(([name, values]) => !!values?.length && <datalist key={name} id={listPrefix + name}>
+      {values.map(value => <option key={value} value={value} />)}
+    </datalist>)}
     <input type="hidden" name="registrationKey" value={registrationKey}/>
     <fieldset disabled={pending || !!state.employeeId} className="space-y-5">
       <legend className="mb-3 font-semibold">Employee information</legend>
       <div className="grid gap-4 sm:grid-cols-2">
-        {([['firstName','First name',100],['lastName','Last name',100],['employeeNumber','Employee number',64],['phone','Phone number',40],['department','Department',120],['jobTitle','Job title',160]] as const).map(([name,label,max]) => <label className="wp-label" key={name}>{label}<input className="wp-input mt-2" name={name} maxLength={max} required/></label>)}
+        {([['firstName','First name',100],['lastName','Last name',100],['employeeNumber','Employee number',64],['phone','Phone number',40],['department','Department',120],['jobTitle','Job title',160]] as const).map(([name,label,max]) => <label className="wp-label" key={name}>{label}<input className="wp-input mt-2" name={name} maxLength={max} list={(name === 'department' || name === 'jobTitle') && lists[name]?.length ? listPrefix + name : undefined} required/></label>)}
         <label className="wp-label">Email / account email<input className="wp-input mt-2" type="email" name="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} readOnly={!!linkedAccount} required/>{linkedAccount && <span className="mt-1 block text-xs font-normal text-[var(--wp-text-muted)]">Email is locked to the selected existing account to prevent an incorrect account link.</span>}</label>
         <label className="wp-label">Employment date<input className="wp-input mt-2" type="date" name="startDate" required/></label>
         <label className="wp-label">Employee status<select className="wp-input mt-2" name="employeeStatus" defaultValue="ACTIVE"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive (account disabled)</option></select></label>
         <label className="wp-label">Employment status<select className="wp-input mt-2" name="employmentStatus" defaultValue="REGULAR"><option value="REGULAR">Regular</option><option value="PROBATIONARY">Probationary</option></select></label>
         <label className="wp-label">Category<select className="wp-input mt-2" name="employmentCategory"><option value="NON_TEACHING">Non-teaching</option><option value="TEACHING">Teaching</option></select></label>
-        <label className="wp-label">Employment type<input className="wp-input mt-2" name="employmentType" maxLength={100} placeholder="e.g. Full-time" required/></label>
+        <label className="wp-label">Employment type<input className="wp-input mt-2" name="employmentType" maxLength={100} list={lists.employmentType?.length ? listPrefix + 'employmentType' : undefined} placeholder="e.g. Full-time" required/></label>
         <label className="wp-label">Contract salary (PHP)<input className="wp-input mt-2" name="salary" type="number" min="0.01" step="0.01" max="9999999999.99" required/></label>
-        <label className="wp-label">Pay frequency<select className="wp-input mt-2" name="payFrequency" defaultValue="MONTHLY"><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Biweekly</option><option value="ANNUAL">Annual</option><option value="HOURLY">Hourly</option></select></label>
+        <label className="wp-label">Pay frequency<select className="wp-input mt-2" name="payFrequency" defaultValue={workforce?.defaultPayFrequency ?? 'MONTHLY'}><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Biweekly</option><option value="ANNUAL">Annual</option><option value="HOURLY">Hourly</option></select></label>
       </div>
       <p className="text-sm text-[var(--wp-text-muted)]">Register existing employees using their actual employment details. Payroll compensation, schedules, statutory information and opening balances still require the existing payroll setup and review.</p>
       <details><summary className="cursor-pointer font-semibold">Probationary employment details</summary><div className="mt-3 space-y-3">

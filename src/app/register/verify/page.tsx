@@ -12,13 +12,14 @@ export default function CompanyVerificationPage() {
         </Link>
         <div className={styles.introCopy}>
           <p className={styles.eyebrow}>Secure onboarding</p>
-          <h1 id="verify-title">Verify your email. Activate your workspace.</h1>
-          <p className={styles.supportingCopy}>Verify the email you used to register before your company workspace and first HR administrator account are created.</p>
+          <h1 id="verify-title">Verify your email to start onboarding.</h1>
+          <p className={styles.supportingCopy}>Enter the code sent to your registration email to configure your workspace and apply for approval.</p>
         </div>
       </section>
       <section className={styles.formPanel} aria-label="Verify company email">
         <div className={styles.formHeading}><p>Email verification</p><span>Six-digit verification code</span></div>
         <div style={{ marginTop: 28 }}><CompanyVerificationForm /></div>
+        <p className="mt-4 text-sm"><Link className="text-[#7a0000] underline" href="/register/onboarding">Already verified? Resume onboarding</Link></p>
       </section>
     </div>
   </main>;

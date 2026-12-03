@@ -3,7 +3,6 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { requireRegistrationHost } from './host';
 import { isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
@@ -11,6 +10,7 @@ import { RegistrationError, registerCompany, resendCompanyVerification, verifyCo
 import { OrganizationOnboardingError } from '@/features/platform-admin/onboarding';
 import { companyRegistrationForm, type RegistrationState } from './schema';
 import { deliverableEmail } from '@/lib/email/delivery-policy';
+import { sessionCookie, sessionSeconds } from '@/features/organization-onboarding/drafts';
 
 const cookieName = process.env.NODE_ENV === 'production' ? '__Host-workpulse_registration' : 'workpulse_registration';
 function failure(error: unknown): RegistrationState {
@@ -51,9 +51,9 @@ export async function resendCompanyVerificationAction(_state: RegistrationState,
 
 export async function verifyCompanyRegistrationAction(_state: RegistrationState, form: FormData): Promise<RegistrationState> {
   await requireRegistrationHost();
-  let loginUrl: string;
-  try { ({ loginUrl } = await verifyCompanyRegistration(prisma, String(form.get('token') || form.get('code') || ''), await browserProof(false), String(form.get('registrationPassword') ?? ''), form.get('token') ? '' : String(form.get('email') ?? ''))); }
+  let session: string;
+  try { ({ session } = await verifyCompanyRegistration(prisma, String(form.get('token') || form.get('code') || ''), await browserProof(false), String(form.get('registrationPassword') ?? ''), form.get('token') ? '' : String(form.get('email') ?? ''))); }
   catch (error) { return failure(error); }
-  revalidatePath('/platform');
-  redirect(loginUrl);
+  (await cookies()).set(sessionCookie, session, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: sessionSeconds });
+  redirect('/register/onboarding');
 }

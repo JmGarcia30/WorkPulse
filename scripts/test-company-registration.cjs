@@ -6,6 +6,8 @@ const { compare } = require('bcryptjs');
 module.exports = async function test(db, context) {
   const service = require('../src/features/company-registration/service.ts');
   const actions = require('../src/features/company-registration/actions.ts');
+  const drafts = require('../src/features/organization-onboarding/drafts.ts');
+  const review = require('../src/features/organization-onboarding/review.ts');
   const { companyRegistrationForm, companySlugBase } = require('../src/features/company-registration/schema.ts');
   const { hashActivationToken } = require('../src/features/employee-self-service/activation.ts');
   const { workspaceSlug } = require('../src/features/platform-admin/onboarding-schema.ts');
@@ -54,6 +56,7 @@ module.exports = async function test(db, context) {
   process.env.PLATFORM_ROOT_DOMAIN = 'sample.vercel.app';
   await rejects(() => register(db, input('unroutable'), proof, sender), 'SETUP_REQUIRED', 'Unsupported tenant hosting cannot accept registration');
   process.env.PLATFORM_ROOT_DOMAIN = originalRoot;
+  const existingSaga = await db.organization.findUnique({ where: { slug: 'saga' } });
 
   const first = input('first');
   const submitted = await register(db, first, proof, sender);
@@ -76,22 +79,80 @@ module.exports = async function test(db, context) {
   await service.resendCompanyVerification(db, first.email, proof, sender);
   await rejects(() => verify(db, token(messages[0]), proof), 'INVALID_VERIFICATION', 'Resending immediately invalidates the old token');
   const verified = await verify(db, token(messages[1]), '', password);
+  const draft = await drafts.verifiedApplication(db, verified.session);
+  check(draft?.status === 'DRAFT' && !await db.user.findUnique({ where: { email: first.email } }), 'Verification opens a draft without provisioning a login account');
+  check(!(await drafts.verifiedApplication(db, stranger)), 'A different browser token cannot open the verified draft');
+  await rejects(() => verify(db, token(messages[1]), proof), 'USED_CODE', 'Consumed verification cannot reuse the code');
+  const profile = { industry: 'Education', size: '11–50', address: '100 Test Avenue', contactEmail: first.email, phone: '+63 12345678', timeZone: 'Asia/Manila' };
+  const branding = { primaryColor: '#224488', accentColor: '#20856E' };
+  const workforce = { departments: ['Academics'], positions: ['Teacher'], employmentTypes: ['Full-time'],
+    days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', breakStart: '12:00' };
+  const policies = { graceMinutes: 10, payFrequency: 'SEMI_MONTHLY', dailyPayBasis: 'SCHEDULED_PAYABLE_DAYS',
+    paidLeave: ['Annual leave'], unpaidLeave: ['Personal leave'], careersEnabled: false, planTier: 'PRO' };
+  for (const tier of ['BASIC', 'PRO']) await db.subscriptionPlan.upsert({ where: { tier },
+    create: { tier, name: tier, description: 'Fixture plan', active: true }, update: { active: true } });
+  const reviewer = await db.platformAdministrator.create({ data: {
+    email: prefix + '@fixture.invalid', name: 'Fixture reviewer', passwordHash: 'fixture-unused',
+  } });
+  const decisions = [];
+  const decisionSender = async message => { decisions.push(message); return { success: true }; };
+  async function saveAll(session, config) {
+    for (const [section, values] of Object.entries(config)) await drafts.saveApplicationSection(db, session, section, values);
+  }
+  await assert.rejects(drafts.saveApplicationSection(db, verified.session, 'policies', policies), /previous steps/);
+  await saveAll(verified.session, { profile, branding, workforce, policies });
+  await assert.rejects(drafts.submitWorkspaceApplication(db, verified.session, false), /terms/);
+  await drafts.submitWorkspaceApplication(db, verified.session, true);
+  check((await drafts.verifiedApplication(db, verified.session)).status === 'PENDING' &&
+    !await db.organization.findUnique({ where: { slug: draft.slug } }), 'Submitted application is pending and the tenant does not exist');
+  await assert.rejects(drafts.saveApplicationSection(db, verified.session, 'profile', profile), /no longer be edited/);
+  await assert.rejects(review.reviewWorkspaceApplication(db, 'unauthorized', draft.registrationId,
+    { decision: 'APPROVED', durationMonths: 12 }, decisionSender), /administrator access/);
+  check(!await review.reviewWorkspaceApplication(db, reviewer.id, draft.registrationId,
+    { decision: 'APPROVED', durationMonths: 12 }, async () => ({ success: false })), 'Failed approval notification returns a retryable failure');
   const active = await db.companyRegistration.findUniqueOrThrow({ where: { id: pending.id }, include: { organization: true } });
   const org = active.organization;
+  const held = await db.user.findUniqueOrThrow({ where: { email: first.email } });
+  check(!held.passwordHash && (await drafts.verifiedApplication(db, verified.session)).status === 'APPROVED', 'Approval status survives email failure and sign-in remains disabled');
+  await assert.rejects(review.reviewWorkspaceApplication(db, reviewer.id, draft.registrationId,
+    { decision: 'APPROVED', durationMonths: 12 }, decisionSender), /no longer pending/);
+  await db.workspaceApplication.update({ where: { registrationId: draft.registrationId }, data: { notificationAttemptAt: new Date(0) } });
+  check(await review.deliverWorkspaceDecision(db, reviewer.id, draft.registrationId, decisionSender), 'Approval email can be retried without reprovisioning');
+  check(decisions[0].text.includes('http://' + org.slug + '.localhost:3000/login'), 'Approval email carries the correct tenant login link');
   const user = await db.user.findUniqueOrThrow({ where: { email: first.email } });
-  check(active.verifiedAt && active.tokenHash === null && active.otpHash === null && active.otpNonce === null && active.passwordHash === null, 'Verification consumes the token and removes the pending password hash');
-  check(user.role === 'HR_ADMIN' && user.organizationId === org.id && user.name === first.administratorName, 'Verified registrant becomes only its own initial HR administrator');
-  check(org.name === first.companyName && org.timeZone === 'UTC' && !org.careersEnabled && org.probationPolicy === null && org.hiringDocumentRequirements === null && org.employeeNumberPrefix === null, 'Neutral organization starts in UTC with careers disabled and no SAGA configuration');
-  const empty = await Promise.all(['employee', 'job', 'payrollPeriod', 'payrollEntry', 'organizationPayrollPolicy', 'leaveType', 'workScheduleGroup', 'organizationBranding'].map(table => db[table].count({ where: { organizationId: org.id } })));
-  check(empty.every(count => count === 0), 'No employee, payroll, hiring, leave, schedule or branding data is inherited');
-  check(verified.loginUrl === `http://${org.slug}.localhost:3000/login?registered=1`, 'Verified registration redirects to its validated tenant login');
-  check(await db.platformOrganizationAudit.count({ where: { organizationId: org.id, action: 'SELF_SERVICE_ORGANIZATION_VERIFIED' } }) === 1, 'Verified creation is audited without a platform operator');
-  check(await db.organization.count({ where: { id: org.id } }) === 1, 'Organization is immediately visible to existing platform queries');
-  await rejects(() => verify(db, token(messages[1]), proof), 'USED_CODE', 'Consumed verification cannot create a second organization');
-  await db.platformAuthenticationAttempt.update({ where: { key: hashActivationToken('company-registration:submit:' + first.email) }, data: { windowStart: new Date(0) } });
-  await register(db, first, proof, sender);
-  check(messages.length === 2 && await db.user.count({ where: { email: first.email } }) === 1, 'Registered email cannot create duplicate users or send registration email');
-
+  check(user.role === 'HR_ADMIN' && user.organizationId === org.id && await compare(password, user.passwordHash), 'Delivery activates only the intended HR administrator');
+  check((await db.companyRegistration.findUniqueOrThrow({ where: { id: pending.id } })).passwordHash === null, 'Pending credentials are removed after activation');
+  const empty = await Promise.all(['employee', 'job', 'payrollPeriod', 'payrollEntry'].map(table => db[table].count({ where: { organizationId: org.id } })));
+  check(empty.every(count => count === 0), 'Approval does not create sample workforce, applicants or payroll');
+  const schedule = await db.workScheduleGroup.findFirstOrThrow({ where: { organizationId: org.id }, include: { versions: { include: { days: true } } } });
+  check(schedule.versions[0].lateGraceSeconds === 600 && schedule.versions[0].days.filter(day => day.isWorkday).length === 5, 'Attendance uses the submitted work schedule and grace period');
+  check((await db.organizationBranding.findUniqueOrThrow({ where: { organizationId: org.id } })).primaryColor === branding.primaryColor &&
+    (await db.leaveType.count({ where: { organizationId: org.id } })) === 2 &&
+    (await db.organizationSubscription.findUniqueOrThrow({ where: { organizationId: org.id } })).status === 'ACTIVE',
+  'Branding, leave, and subscription use their existing configuration records');
+  const second = input('real-estate');
+  await register(db, second, proof);
+  const secondSession = (await verify(db, messages.at(-1).code, proof)).session;
+  const secondDraft = await drafts.verifiedApplication(db, secondSession);
+  await saveAll(secondSession, { profile: { ...profile, industry: 'Real estate', contactEmail: second.email },
+    branding: { primaryColor: '#17324D', accentColor: '#167D77' },
+    workforce: { ...workforce, departments: ['Sales'], positions: ['Field Agent'], days: [2, 3, 4, 5, 6] },
+    policies: { ...policies, planTier: 'BASIC', graceMinutes: 5, payFrequency: 'MONTHLY', careersEnabled: true } });
+  await drafts.submitWorkspaceApplication(db, secondSession, true);
+  await review.reviewWorkspaceApplication(db, reviewer.id, secondDraft.registrationId, { decision: 'APPROVED', durationMonths: 6 }, decisionSender);
+  const realtor = await db.organization.findUniqueOrThrow({ where: { slug: secondDraft.slug } });
+  check(realtor.departments[0] === 'Sales' && org.departments[0] === 'Academics' && realtor.careersEnabled &&
+    realtor.defaultPayFrequency === 'MONTHLY' && org.defaultPayFrequency === 'SEMI_MONTHLY', 'Two approved organizations retain different workforce, payroll and careers settings');
+  const rejected = input('rejected');
+  await register(db, rejected, proof);
+  const rejectionSession = (await verify(db, messages.at(-1).code, proof)).session;
+  const rejectionDraft = await drafts.verifiedApplication(db, rejectionSession);
+  await saveAll(rejectionSession, { profile, branding, workforce, policies });
+  await drafts.submitWorkspaceApplication(db, rejectionSession, true);
+  await review.reviewWorkspaceApplication(db, reviewer.id, rejectionDraft.registrationId, { decision: 'REJECTED', reason: 'Organization details could not be verified.' }, decisionSender);
+  check((await drafts.verifiedApplication(db, rejectionSession)).status === 'REJECTED' &&
+    !await db.user.findUnique({ where: { email: rejected.email } }) && decisions.at(-1).text.includes('could not be verified'),
+  'Rejection records the reason, sends the decision and provisions no login');
   const login = new FormData(); login.set('email', first.email); login.set('password', password);
   const useHost = async host => { context.headers = new Headers({ host }); const routed = await proxy(request(host, '/login')); const signed = routed.headers.get('x-middleware-request-x-workpulse-routing-context'); if (signed) context.headers.set('x-workpulse-routing-context', signed); };
   await useHost(org.slug + '.localhost:3000');
@@ -124,12 +185,12 @@ module.exports = async function test(db, context) {
 
   const atomic = input('atomic'); await register(db, atomic, proof, sender); const atomicToken = token(messages.at(-1));
   await db.$executeRawUnsafe('SAVEPOINT registration_atomicity');
-  const broken = new Proxy(db, { get(target, key) { if (key === 'user') return new Proxy(target.user, { get(delegate, method) { return method === 'create' ? async () => { throw Error('SYNTHETIC_INITIALIZATION_FAILURE'); } : Reflect.get(delegate, method); } }); if (key === '$transaction') return callback => callback(broken); return Reflect.get(target, key); } });
+  const broken = new Proxy(db, { get(target, key) { if (key === 'workspaceApplication') return new Proxy(target.workspaceApplication, { get(delegate, method) { return method === 'create' ? async () => { throw Error('SYNTHETIC_INITIALIZATION_FAILURE'); } : Reflect.get(delegate, method); } }); if (key === '$transaction') return callback => callback(broken); return Reflect.get(target, key); } });
   await assert.rejects(() => verify(broken, atomicToken, proof));
   await db.$executeRawUnsafe('ROLLBACK TO SAVEPOINT registration_atomicity');
-  check(!await db.user.findUnique({ where: { email: atomic.email } }) && !(await db.companyRegistration.findUniqueOrThrow({ where: { email: atomic.email } })).verifiedAt, 'Initialization failure rolls back company, user and verification together');
+  check(!await db.user.findUnique({ where: { email: atomic.email } }) && !(await db.companyRegistration.findUniqueOrThrow({ where: { email: atomic.email } })).verifiedAt, 'Draft initialization failure rolls back verification');
   await verify(db, atomicToken, proof);
-  check(true, 'Verification can retry successfully after an atomic initialization failure');
+  check(true, 'Verification can retry successfully after an atomic draft initialization failure');
 
 
   const exhausted = input('exhausted'); await register(db, exhausted, proof, sender);
@@ -159,8 +220,25 @@ module.exports = async function test(db, context) {
   await verify(db, messages.at(-1).code, proof);
   check(true, 'Legacy pending record converts to OTP through the same onboarding service');
 
+  const resumed = input('resume');
+  await register(db, resumed, proof);
+  const prior = (await verify(db, messages.at(-1).code, proof)).session;
+  const priorDraft = await drafts.verifiedApplication(db, prior);
+  await drafts.saveApplicationSection(db, prior, 'profile', profile);
+  await db.workspaceApplication.update({ where: { registrationId: priorDraft.registrationId }, data: { sessionExpiresAt: new Date(0) } });
+  check(!(await drafts.verifiedApplication(db, prior)), 'Expired onboarding session cannot read the application');
+  await db.companyRegistration.update({ where: { id: priorDraft.registrationId }, data: { lastIssuedAt: new Date(0) } });
+  await service.resendCompanyVerification(db, resumed.email, '', sender, password);
+  const fresh = (await verify(db, messages.at(-1).code, '', password)).session;
+  check(fresh !== prior && (await drafts.verifiedApplication(db, fresh)).configuration.profile.industry === profile.industry,
+    'Fresh email verification rotates the session and preserves the saved draft');
+
   const limited = input('limited');
   for (let i = 0; i < 5; i++) await register(db, limited, proof, sender);
   await rejects(() => register(db, limited, proof, sender), 'RATE_LIMITED', 'Persistent registration budget limits duplicate and email-flood attempts');
+  if (existingSaga) {
+    assert.deepEqual(await db.organization.findUnique({ where: { slug: 'saga' } }), existingSaga);
+    check(true, 'Existing SAGA organization record is unchanged by onboarding and review');
+  }
   return { passed: true, assertions: checks.length, checks };
 };
