@@ -17,6 +17,7 @@ const notificationCooldownMs = 60_000;
 const options = { maxWait: 10_000, timeout: 30_000 };
 
 async function assertReviewer(tx: Prisma.TransactionClient, reviewerId: string) {
+  await tx.$queryRaw`SELECT id FROM "PlatformAdministrator" WHERE id = ${reviewerId} FOR SHARE`;
   const reviewer = await tx.platformAdministrator.findFirst({ where: { id: reviewerId, disabledAt: null }, select: { id: true } });
   if (!reviewer) throw new ApplicationError('Platform administrator access is required.');
 }
@@ -33,6 +34,8 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
       if (application?.status !== 'PENDING') throw new ApplicationError('This application is no longer pending.');
       const now = new Date();
       const reviewed = { reviewedById: reviewerId, reviewedAt: now, notificationStatus: 'PENDING' as const };
+      await tx.registrationSecurityEvent.create({ data: { category: decision.data.decision, operation: 'decision',
+        actorAdministratorId: reviewerId, applicationId: registrationId } });
       if (decision.data.decision === 'REJECTED') {
         await tx.workspaceApplication.update({ where: { registrationId }, data: { ...reviewed, status: 'REJECTED',
           rejectionReason: decision.data.reason, logo: null, logoMimeType: null } });
@@ -126,6 +129,8 @@ export async function deliverWorkspaceDecision(db: PrismaClient, reviewerId: str
     }
     const attempt = new Date();
     await tx.workspaceApplication.update({ where: { registrationId }, data: { notificationStatus: 'PENDING', notificationAttemptAt: attempt } });
+    await tx.registrationSecurityEvent.create({ data: { category: result.notificationAttemptAt ? 'NOTIFICATION_RETRY' : 'NOTIFICATION_ATTEMPT',
+      operation: 'notification', actorAdministratorId: reviewerId, applicationId: registrationId } });
     return { ...result, attempt };
   }, options);
   if (!claim) return true;
@@ -147,6 +152,8 @@ export async function deliverWorkspaceDecision(db: PrismaClient, reviewerId: str
     const result = await tx.workspaceApplication.updateMany({ where: { registrationId, notificationAttemptAt: claim.attempt },
       data: { notificationStatus: accepted ? 'SENT' : 'FAILED' } });
     if (!result.count) return false;
+    await tx.registrationSecurityEvent.create({ data: { category: accepted ? 'NOTIFICATION_ACCEPTED' : 'NOTIFICATION_FAILED',
+      operation: 'notification', actorAdministratorId: reviewerId, applicationId: registrationId } });
     if (accepted && claim.status === 'APPROVED') {
       const registration = await tx.companyRegistration.findUniqueOrThrow({ where: { id: registrationId } });
       const user = await tx.user.updateMany({ where: { organizationId: registration.organizationId!, email: registration.email, passwordHash: null },

@@ -5,6 +5,7 @@ import { registerCompanyAction, resendCompanyVerificationAction, verifyCompanyRe
 import { companyRegistrationForm, registrationPasswordChecks, type RegistrationState } from './schema';
 import { deliverableEmail } from '@/lib/email/delivery-policy';
 import styles from '@/app/request-demo/request-demo.module.css';
+import { RegistrationChallenge } from './challenge';
 
 function RegistrationPassword({ name = 'password', optional = false }: { name?: string; optional?: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -14,7 +15,7 @@ function RegistrationPassword({ name = 'password', optional = false }: { name?: 
   </label>;
 }
 
-export function CompanyRegistrationForm() {
+export function CompanyRegistrationForm({ siteKey }: { siteKey?: string }) {
   const [state, action, pending] = useActionState(registerCompanyAction, {});
   const [fields, setFields] = useState({ companyName: '', administratorName: '', email: '', password: '', confirmation: '' });
   const [visible, setVisible] = useState(false);
@@ -64,13 +65,15 @@ export function CompanyRegistrationForm() {
       <li>{fields.confirmation && fields.password === fields.confirmation ? 'Met' : 'Required'} · Passwords match</li>
     </ul>
     <p className="text-sm text-[var(--wp-text-muted)]">Verify your email with a six-digit code to continue to onboarding.</p>
+    <RegistrationChallenge siteKey={siteKey} action="signup" version={state} />
     <button disabled={pending} type="submit">{pending ? 'Sending verification…' : 'Create company workspace'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
     {state.email && <a href={'/register/verify#email=' + encodeURIComponent(state.email)}>Continue to verification or resend your code</a>}
   </form>;
 }
 
-export function CompanyVerificationForm() {
+export function CompanyVerificationForm({ siteKey }: { siteKey?: string }) {
+  const [challengeVersion, setChallengeVersion] = useState(0);
   const [email, setEmail] = useState('');
   const [token, setToken] = useState('');
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
@@ -80,6 +83,7 @@ export function CompanyVerificationForm() {
   const [state, action, pending] = useActionState(verifyCompanyRegistrationAction, {});
   const [resend, resendAction, resending] = useActionState(async (previous: RegistrationState, form: FormData) => {
     const result = await resendCompanyVerificationAction(previous, form);
+    setChallengeVersion(version => version + 1);
     if (result.retryAt) { setRetryAt(result.retryAt); setSeconds(Math.max(0, Math.ceil((result.retryAt - Date.now()) / 1000))); }
     if (result.success) { setDigits(Array(6).fill('')); setToken(''); }
     return result;
@@ -139,6 +143,7 @@ export function CompanyVerificationForm() {
     <p id="cross-browser-help" className="text-xs text-[var(--wp-text-muted)]">On another device or browser, enter the password you chose when registering. This protects your workspace from registrations made by someone else.</p>
     <button disabled={pending || resending || (!token && digits.join('').length !== 6)} type="submit">{pending ? 'Verifying email…' : 'Verify Email'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
+    <RegistrationChallenge siteKey={siteKey} action="resend" version={challengeVersion} />
     <button formAction={resendAction} formNoValidate disabled={pending || resending || seconds > 0 || !email} type="submit">{resending ? 'Sending…' : seconds > 0 ? `Resend Code in ${seconds}s` : 'Resend Code'}</button>
     {resend.error && <p role="alert" className={styles.errorMessage}>{resend.error}</p>}
     {resend.success && <p role="status" className="text-sm">A new code has been sent. Previous codes no longer work.</p>}

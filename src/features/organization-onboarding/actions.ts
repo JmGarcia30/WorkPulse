@@ -1,13 +1,15 @@
 ﻿'use server';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { requireRegistrationHost } from '@/features/company-registration/host';
 import { requirePlatformAdministrator } from '@/features/platform-admin/session';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
-import { ApplicationError, logoLimit, saveApplicationSection, sessionCookie, submitWorkspaceApplication } from './drafts';
+import { ApplicationError, logoLimit, saveApplicationSection, sessionCookie, submitWorkspaceApplication, verifiedApplication } from './drafts';
+import { auditRegistration, registrationClientIp } from '@/features/company-registration/security';
+import { publicOrigin } from '@/lib/tenant/host';
 import { parseSection, readWorkforceDefaults, sections } from './schema';
 import { deliverWorkspaceDecision, reviewWorkspaceApplication } from './review';
 
@@ -32,6 +34,11 @@ export async function saveWorkspaceStep(_state: WizardState, form: FormData): Pr
         section === 'branding' && form.get('removeLogo') === 'on');
     }
   } catch (error) {
+    if (error instanceof ApplicationError && error.code === 'DUPLICATE_APPLICATION') {
+      const application = await verifiedApplication(prisma, token);
+      const ip = registrationClientIp(await headers(), new URL(publicOrigin()).hostname);
+      if (ip && application) await auditRegistration(prisma, { operation: 'application', category: error.code, ip, email: application.registration.email }).catch(() => {});
+    }
     return { error: error instanceof ApplicationError ? error.message : 'Unable to save this step. Check the fields and try again.' };
   }
   redirect(step === 5 ? '/register/onboarding' : '/register/onboarding?step=' + (step + 1));

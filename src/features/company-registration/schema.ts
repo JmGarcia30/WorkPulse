@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { platformEmail } from '@/features/platform-admin/credentials';
 import { workspaceSlug } from '@/features/platform-admin/onboarding-schema';
 
-export const registrationPasswordMinimum = 15;
+import { accountPassword } from '@/lib/auth/password-policy';
+export { registrationPasswordChecks } from '@/lib/auth/password-policy';
 
 function nameField(maximum: number, label: string) {
   return z.string().trim().min(2, `Enter ${label} of at least 2 characters.`)
@@ -11,29 +12,11 @@ function nameField(maximum: number, label: string) {
       !/^(.)\1+$/u.test(value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')), `Enter a valid ${label}.`);
 }
 
-export function registrationPasswordChecks(value: string) {
-  const compact = value.toLowerCase().replace(/\s/g, '');
-  const predictable = /^(.+?)\1+$/u.test(compact) ||
-    /^(?:password|workpulse|qwerty|letmein|admin)(?:[0-9!@#$%*]+|password)*$/.test(compact) ||
-    ['abcdefghijklmnopqrstuvwxyz', '01234567890123456789', 'qwertyuiopasdfghjklzxcvbnm'].some(sequence =>
-      sequence.includes(compact) || [...sequence].reverse().join('').includes(compact));
-  return {
-    length: [...value].length >= registrationPasswordMinimum,
-    size: new TextEncoder().encode(value).length <= 72,
-    unpredictable: !!compact && !predictable && !/\p{Cc}/u.test(value),
-  };
-}
-
 export const companyRegistration = z.object({
   companyName: nameField(150, 'company name').refine(name => !!companySlugBase(name), 'Choose a company name that can form a valid workspace address.'),
   administratorName: nameField(100, 'personal name'),
   email: platformEmail,
-  password: z.string().max(72, 'Use at most 72 characters.').superRefine((value, context) => {
-    const checks = registrationPasswordChecks(value);
-    if (!checks.length) context.addIssue({ code: 'custom', message: `Use at least ${registrationPasswordMinimum} characters.` });
-    if (!checks.size) context.addIssue({ code: 'custom', message: 'Use at most 72 UTF-8 bytes.' });
-    if (!checks.unpredictable) context.addIssue({ code: 'custom', message: 'Avoid repeated patterns, common passwords, and predictable sequences.' });
-  }),
+  password: accountPassword,
 });
 export type RegistrationInput = z.infer<typeof companyRegistration>;
 export const companyRegistrationForm = companyRegistration.extend({ confirmation: z.string() }).superRefine((value, context) => {

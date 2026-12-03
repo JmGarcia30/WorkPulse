@@ -22,7 +22,7 @@ export default function CompanyRegistrationPage() {
       </section>
       <section className={styles.formPanel} aria-label="Create an organization workspace">
         <div className={styles.formHeading}><p>Set up your company</p><span>All fields are required.</span></div>
-        <CompanyRegistrationForm />
+        <CompanyRegistrationForm siteKey={process.env.TURNSTILE_SITE_KEY} />
         <p className="mt-4 text-center text-sm"><Link className="text-[#7a0000] underline" href="/register/onboarding">Resume onboarding or check your application</Link></p>
         <p style={{ marginTop: 26, textAlign: 'center', fontSize: 13, color: '#625e5a' }}>Already have a workspace? <a style={{ color: '#7a0000', textDecoration: 'underline' }} href={discoveryOrigin()}>Find your workspace</a></p>
       </section>

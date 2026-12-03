@@ -23,6 +23,8 @@ export const prisma =
     && cachedPrisma?.payrollNotification
     && cachedPrisma?.payrollInputRevision
     && cachedPrisma?.subscriptionRequest
+    && cachedPrisma?.registrationSecurityEvent
+    && cachedPrisma?.registrationIngressBudget
     ? cachedPrisma
     : new PrismaClient({
         transactionOptions: { maxWait: 10_000, timeout: 30_000 },

@@ -3,16 +3,17 @@ import { hasEmployeeSelfRole, isSelfServiceOnlyRole } from '@/lib/auth/access-ro
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { sendEmail } from '@/lib/email';
+import { registrationActivationSelection, workspaceAccountActivated } from '@/lib/auth/workspace-activation';
 
 export const verifiedStaffSelection = {
   id: true, organizationId: true, email: true, role: true, passwordHash: true,
   organizationInvitation: { select: { email: true, status: true, activatedAt: true } },
-  organization: { select: { slug: true, companyRegistration: { select: { email: true, verifiedAt: true } } } },
+  organization: { select: { slug: true, companyRegistration: { select: registrationActivationSelection } } },
   employeeAccount: { select: { organizationId: true, status: true, activatedAt: true, employee: { select: { organizationId: true, employeeStatus: true } } } },
 } satisfies Prisma.UserSelect;
 type VerifiedStaff = Prisma.UserGetPayload<{ select: typeof verifiedStaffSelection }>;
 export function hasVerifiedMailbox(user: VerifiedStaff) {
-  if (!user.passwordHash) return false;
+  if (!user.passwordHash || !workspaceAccountActivated(user)) return false;
   if (isSelfServiceOnlyRole(user.role) || (hasEmployeeSelfRole(user.role) && user.employeeAccount)) return !!user.employeeAccount?.activatedAt && user.employeeAccount.status === 'ACTIVE'
     && user.employeeAccount.organizationId === user.organizationId && user.employeeAccount.employee.organizationId === user.organizationId && user.employeeAccount.employee.employeeStatus === 'ACTIVE';
   const invitation = user.organizationInvitation, registration = user.organization.companyRegistration;

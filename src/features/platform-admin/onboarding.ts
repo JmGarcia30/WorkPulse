@@ -3,6 +3,7 @@ import { hash } from 'bcryptjs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { organizationCreation, type OrganizationCreationInput } from './onboarding-schema';
 import { platformName, platformPassword } from './credentials';
+import { registrationActivationSelection, workspaceAccountActivated } from '@/lib/auth/workspace-activation';
 import { tokenHash } from './service';
 import { createEmployeeInvitation, hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
 import { sendOrganizationAdministratorActivationEmail } from '@/lib/email';
@@ -140,8 +141,8 @@ export async function activateOrganizationAdministrator(db: PrismaClient, organi
   const passwordHash = await hash(password.data, 12);
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "OrganizationAdministratorInvitation" WHERE "tokenHash" = ${hashActivationToken(input.token)} FOR UPDATE`;
-    const record = await tx.organizationAdministratorInvitation.findUnique({ where: { tokenHash: hashActivationToken(input.token) }, include: { user: true } });
-    if (!record || record.organizationId !== organizationId || record.status !== 'PENDING' || record.expiresAt <= new Date() || record.user.organizationId !== organizationId || record.user.role !== 'HR_ADMIN' || record.user.email !== record.email || record.user.passwordHash !== null) fail('INVALID_ACTIVATION', 'This activation link is invalid or expired. Request a new invitation.');
+    const record = await tx.organizationAdministratorInvitation.findUnique({ where: { tokenHash: hashActivationToken(input.token) }, include: { user: { include: { organization: { select: { companyRegistration: { select: registrationActivationSelection } } } } } } });
+    if (!record || record.organizationId !== organizationId || record.status !== 'PENDING' || record.expiresAt <= new Date() || record.user.organizationId !== organizationId || record.user.role !== 'HR_ADMIN' || record.user.email !== record.email || record.user.passwordHash !== null || !workspaceAccountActivated(record.user)) fail('INVALID_ACTIVATION', 'This activation link is invalid or expired. Request a new invitation.');
     await tx.user.update({ where: { id: record.userId }, data: { name: name.data, passwordHash } });
     await tx.organizationAdministratorInvitation.update({ where: { id: record.id }, data: { status: 'ACTIVATED', activatedAt: new Date(), tokenHash: null } });
     await tx.platformOrganizationAudit.create({ data: { organizationId, action: 'INVITATION_ACTIVATED', invitationVersion: record.version } });

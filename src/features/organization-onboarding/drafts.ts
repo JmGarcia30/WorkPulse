@@ -4,12 +4,15 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
 import { validateBrandImage } from '@/features/organization-branding/assets';
 import { approvedPlans } from '@/features/subscriptions/approved-plans';
+import sharp from 'sharp';
 import { configuration, consentVersion, defaults, draftConfiguration, sections, type Configuration, type Section } from './schema';
 
 export const sessionSeconds = 7 * 24 * 60 * 60;
 export const logoLimit = 512 * 1024;
 export const sessionCookie = process.env.NODE_ENV === 'production' ? '__Host-workpulse_onboarding' : 'workpulse_onboarding';
-export class ApplicationError extends Error {}
+export class ApplicationError extends Error {
+  constructor(message: string, public readonly code?: 'DUPLICATE_APPLICATION') { super(message); }
+}
 
 export async function lockApplication(tx: Prisma.TransactionClient, registrationId: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-application:' + registrationId}, 0))::text`;
@@ -54,13 +57,20 @@ async function updateDraft(db: PrismaClient, token: string, work: (tx: Prisma.Tr
 }
 
 export async function saveApplicationSection(db: PrismaClient, token: string, section: Section, value: Configuration[Section], file?: File, removeLogo = false) {
-  const logo = file?.size ? await validateBrandImage(file, logoLimit) : null;
   await updateDraft(db, token, async (tx, application) => {
     if (sections.indexOf(section) + 1 > nextSection(application.configuration)) throw new ApplicationError('Complete the previous steps first.');
+    let logo: Buffer | undefined;
+    if (section === 'branding' && file?.size) {
+      try {
+        const image = await validateBrandImage(file, logoLimit);
+        logo = await sharp(image.buffer, { limitInputPixels: 4_000_000 }).rotate()
+          .resize(320, 320, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+      } catch { throw new ApplicationError('Upload a valid PNG, JPEG, or WebP logo up to 512 KB and four million pixels.'); }
+    }
     const draft = draftConfiguration.parse(application.configuration);
     await tx.workspaceApplication.update({ where: { registrationId: application.registrationId }, data: {
       configuration: { ...draft, [section]: value },
-      ...(logo ? { logo: Uint8Array.from(logo.buffer), logoMimeType: logo.mimeType } : removeLogo ? { logo: null, logoMimeType: null } : {}),
+      ...(logo ? { logo: Uint8Array.from(logo), logoMimeType: 'image/png' } : section === 'branding' && removeLogo ? { logo: null, logoMimeType: null } : {}),
     } });
   });
 }
@@ -81,7 +91,7 @@ export async function submitWorkspaceApplication(db: PrismaClient, token: string
       tx.organizationSlugAlias.findUnique({ where: { slug: application.slug }, select: { slug: true } }),
       tx.workspaceApplication.findFirst({ where: { slug: application.slug, status: 'PENDING' }, select: { registrationId: true } }),
     ]);
-    if (organization || alias || pending) throw new ApplicationError('That workspace address is already in use or under review.');
+    if (organization || alias || pending) throw new ApplicationError('That workspace address is already in use or under review.', 'DUPLICATE_APPLICATION');
     await tx.workspaceApplication.update({ where: { registrationId: application.registrationId }, data: {
       status: 'PENDING', submittedAt: new Date(), planTier: data.policies.planTier, consentVersion,
     } });

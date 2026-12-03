@@ -32,8 +32,8 @@ export function PlatformAccountForm({ name, email }: { name: string; email: stri
     <p className="text-sm break-all">Sign-in email: {email}</p>
     <label className="wp-label">Name<input className="wp-input mt-2" name="name" defaultValue={name} minLength={2} maxLength={100} required autoComplete="name" /></label>
     <PasswordInput name="currentPassword" label="Current password" autoComplete="current-password" />
-    <PasswordInput name="newPassword" label="New password (optional)" autoComplete="new-password" minLength={14} />
-    <p className="text-sm text-[var(--wp-text-muted)]">Use 14–72 characters, at most 72 UTF-8 bytes. Changing your password signs out every platform session.</p>
+    <PasswordInput name="newPassword" label="New password (optional)" autoComplete="new-password" minLength={15} />
+    <p className="text-sm text-[var(--wp-text-muted)]">Use at least 15 characters and at most 72 UTF-8 bytes. Changing your password signs out every platform session.</p>
     {state.error && <p className="wp-alert-danger" role="alert">{state.error}</p>}
     {state.success && <p role="status" className="text-sm text-[var(--wp-success)]">{state.success}</p>}
     <button className="wp-button-primary" disabled={pending}>{pending ? 'Saving…' : 'Save account settings'}</button>

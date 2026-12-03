@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hasEmployeeSelfRole } from '@/lib/auth/access-roles';
+import { registrationActivationSelection, workspaceAccountActivated } from '@/lib/auth/workspace-activation';
 import {
   EmployeeAccountAuditAction,
   EmployeeAccountStatus,
@@ -31,7 +32,7 @@ export async function activateEmployeeAccountInTransaction(
 ) {
   const account = await tx.employeeAccount.findUnique({
     where: { activationTokenHash: hashActivationToken(input.token) },
-    include: { user: true, employee: true },
+    include: { user: { include: { organization: { select: { companyRegistration: { select: registrationActivationSelection } } } } }, employee: true },
   });
   if (
     !account ||
@@ -40,6 +41,7 @@ export async function activateEmployeeAccountInTransaction(
     !account.activationTokenExpiresAt ||
     account.activationTokenExpiresAt <= input.now ||
     !hasEmployeeSelfRole(account.user.role) ||
+    !workspaceAccountActivated(account.user) ||
     account.employee.employeeStatus !== 'ACTIVE' ||
     account.user.organizationId !== account.organizationId ||
     account.employee.organizationId !== account.organizationId

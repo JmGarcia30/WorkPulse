@@ -704,9 +704,34 @@ model WorkspaceApplication {
   consentVersion String?
   notificationStatus OrganizationInvitationDelivery?
   notificationAttemptAt DateTime?
+  updatedAt DateTime @updatedAt
 
   @@index([status, submittedAt])
   @@index([slug, status])
+}
+
+model RegistrationSecurityEvent {
+  id String @id @default(cuid())
+  category String
+  operation String
+  emailKey String?
+  sourceKey String?
+  actorAdministratorId String?
+  applicationId String?
+  dedupeKey String? @unique
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([emailKey, createdAt])
+  @@index([applicationId, createdAt])
+}
+
+model RegistrationIngressBudget {
+  key String @id
+  attempts Int
+  windowStart DateTime
+
+  @@index([windowStart])
 }
 
 enum OrganizationInvitationDelivery {

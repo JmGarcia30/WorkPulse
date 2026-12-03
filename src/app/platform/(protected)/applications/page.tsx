@@ -2,6 +2,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { requirePlatformAdministrator } from '@/features/platform-admin/session';
+import { recentRegistrationActivity, registrationFingerprint } from '@/features/company-registration/security';
 
 const filters = ['PENDING', 'APPROVED', 'REJECTED'] as const;
 const label = (value: string) => value[0] + value.slice(1).toLowerCase();
@@ -25,9 +26,16 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
     select: { registrationId: true, planTier: true, submittedAt: true,
       registration: { select: { companyName: true, administratorName: true, email: true } } },
   });
+  const emailKeys = applications.map(item => registrationFingerprint(item.registration.email, 'email'));
+  const [flagged, activity] = await recentRegistrationActivity(prisma, emailKeys);
+  const indicators = new Map(flagged.map(item => [item.emailKey, item._count]));
   const href = (next: number) => '/platform/applications?' + new URLSearchParams({ status, q: query, page: String(next) });
   return <div className="space-y-5">
     <header><h1 className="text-2xl font-semibold">Organization applications</h1><p className="mt-1 text-sm">Review self-service workspace applications.</p></header>
+    <details className="rounded-xl border bg-white p-3 text-sm"><summary className="cursor-pointer font-medium">Registration activity (last 7 days)</summary>
+      {activity.length ? <ul className="mt-2 flex flex-wrap gap-3">{activity.map(item => <li key={item.category}>{item.category.toLowerCase().replaceAll('_', ' ')}: {item._count}</li>)}</ul>
+        : <p className="mt-2 text-slate-600">No registration activity recorded.</p>}
+    </details>
     <form className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm">Search organizations or administrators<input name="q" maxLength={150} defaultValue={query} className="rounded border p-2" /></label>
       <label className="grid gap-1 text-sm">Status<select name="status" defaultValue={status} className="rounded border p-2">
@@ -39,7 +47,9 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50"><tr>{['Organization', 'Administrator', 'Plan', 'Submitted (UTC)', ''].map(heading => <th key={heading} className="p-3">{heading}</th>)}</tr></thead>
         <tbody>{applications.map(item => <tr key={item.registrationId} className="border-t">
-          <th scope="row" className="p-3 font-medium">{item.registration.companyName}</th>
+          <th scope="row" className="p-3 font-medium">{item.registration.companyName}
+            {indicators.has(registrationFingerprint(item.registration.email, 'email')) && <span className="mt-1 block text-xs text-amber-800">Suspicious activity recorded</span>}
+          </th>
           <td className="p-3">{item.registration.administratorName}<br />{item.registration.email}</td>
           <td className="p-3">{item.planTier && label(item.planTier)}</td>
           <td className="p-3">{item.submittedAt?.toISOString().slice(0, 10)}</td>

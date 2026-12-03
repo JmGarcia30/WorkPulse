@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { isCompromisedPassword as screenPassword } from '@/lib/auth/password-screening';
 import { hash, compare } from 'bcryptjs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
@@ -21,18 +21,8 @@ const options = { maxWait: 10000, timeout: 20000 };
 const pendingMessage = 'Check your email for your six-digit code.';
 
 export async function isCompromisedPassword(password: string) {
-  const digest = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase();
-  try {
-    const response = await fetch(`https://api.pwnedpasswords.com/range/${digest.slice(0, 5)}`, {
-      headers: { 'Add-Padding': 'true' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error();
-    const entries = (await response.text()).trim().split(/\r?\n/);
-    if (!entries.length || !entries.every(entry => /^[A-F0-9]{35}:\d+$/.test(entry))) throw new Error();
-    return entries.some(entry => entry.slice(0, 35) === digest.slice(5) && Number(entry.slice(36)) > 0);
-  } catch {
-    return fail('PASSWORD_CHECK_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.');
-  }
+  try { return await screenPassword(password); }
+  catch { return fail('PASSWORD_CHECK_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.'); }
 }
 
 function verificationOrigin() {

@@ -3,7 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import type { PrismaClient } from '@prisma/client';
 import { consumeAuthenticationAttempt } from '@/features/platform-admin/service';
-import { platformEmail, platformPassword } from '@/features/platform-admin/credentials';
+import { platformEmail } from '@/features/platform-admin/credentials';
+import { accountPassword } from '@/lib/auth/password-policy';
+import { isCompromisedPassword } from '@/lib/auth/password-screening';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
 import { staffTokenHash } from '@/lib/auth/staff-security';
 import { sendPlatformEmail } from '@/lib/email';
@@ -44,11 +46,14 @@ export async function requestStaffPasswordReset(db: PrismaClient, organizationId
 export async function resetStaffPassword(db: PrismaClient, organizationId: string, input: { token: unknown; password: unknown; confirmation: unknown }) {
   const invalid = () => new AccountSecurityError('INVALID_RESET', 'This password reset link is invalid, expired or already used. Request a new link.');
   if (typeof input.token !== 'string' || !/^[a-f0-9]{64}$/.test(input.token)) throw invalid();
-  const tokenHash = staffTokenHash(input.token), password = platformPassword.safeParse(input.password);
-  if (!password.success || input.password !== input.confirmation) throw new AccountSecurityError('INVALID_PASSWORD', 'Use matching passwords of 14–72 characters, at most 72 UTF-8 bytes.');
+  const tokenHash = staffTokenHash(input.token), password = accountPassword.safeParse(input.password);
+  if (!password.success || input.password !== input.confirmation) throw new AccountSecurityError('INVALID_PASSWORD', password.error?.issues[0]?.message ?? 'Enter matching passwords.');
   if (!await db.$transaction(tx => consumeAuthenticationAttempt(tx, `staff-reset-tenant:${organizationId}`, 100))) throw invalid();
   const initial = await db.staffPasswordReset.findFirst({ where: { tokenHash, organizationId, consumedAt: null, expiresAt: { gt: new Date() } }, select: { userId: true } });
   if (!initial) throw invalid();
+  if (await isCompromisedPassword(password.data).catch(() => { throw new AccountSecurityError('SCREENING_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.'); })) {
+    throw new AccountSecurityError('INVALID_PASSWORD', 'This password has appeared in a data breach. Choose a different password.');
+  }
   const passwordHash = await hash(password.data, 12);
   await db.$transaction(async tx => {
     // Consistent User-first order serializes reset/change/login and parallel redemption.
