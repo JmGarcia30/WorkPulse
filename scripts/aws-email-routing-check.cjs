@@ -16,6 +16,7 @@ console.log('PASS canonical shared-workspace OAuth routing and cross-organizatio
   const { googleProvider } = require('../src/features/email-integration/google.ts');
   const blocked = { to: 'blocked@evaluation.invalid', subject: 'Fixture', html: 'Fixture' };
   const approved = { ...blocked, to: 'approved@workpulse-mail-check.net' };
+  const registrant = { ...blocked, to: 'new-organization@workpulse-mail-check.net' };
   let gmailCalls = 0, smtpCalls = 0, acceptSmtp = true;
   global.fetch = async url => {
     assert.match(url, /^https:\/\/gmail\.googleapis\.com\//);
@@ -28,9 +29,9 @@ console.log('PASS canonical shared-workspace OAuth routing and cross-organizatio
     assert.equal(options.requireTLS, true);
     return { async sendMail(message) {
       smtpCalls++;
-      assert.equal(message.to, approved.to);
+      assert.equal(message.to, registrant.to);
       assert.equal(message.from.address, 'sender@workpulse-mail-check.net');
-      return acceptSmtp ? { accepted: [approved.to], rejected: [] } : { accepted: [], rejected: [approved.to] };
+      return acceptSmtp ? { accepted: [registrant.to], rejected: [] } : { accepted: [], rejected: [registrant.to] };
     } };
   };
   Object.assign(process.env, { PLATFORM_SMTP_HOST: 'smtp.provider.test', PLATFORM_SMTP_USER: 'smtp-user', PLATFORM_SMTP_PASSWORD: 'fixture', PLATFORM_EMAIL_FROM: 'sender@workpulse-mail-check.net' });
@@ -38,13 +39,14 @@ console.log('PASS canonical shared-workspace OAuth routing and cross-organizatio
   assert.equal((await mailer.sendEmail(approved)).success, false);
   assert.equal((await mailer.sendPlatformEmail(blocked)).success, false);
   await assert.rejects(() => googleProvider.send('fixture', 'fixture', blocked.to));
+  await assert.rejects(() => googleProvider.send('fixture', 'fixture', registrant.to));
   assert.equal(smtpCalls + gmailCalls, 0);
-  assert.equal((await mailer.sendPlatformEmail(approved)).success, true);
+  assert.equal((await mailer.sendPlatformEmail(registrant)).success, true);
   acceptSmtp = false;
-  assert.equal((await mailer.sendPlatformEmail(approved)).success, false);
+  assert.equal((await mailer.sendPlatformEmail(registrant)).success, false);
   await googleProvider.send('fixture', 'fixture', approved.to);
   assert.equal(smtpCalls, 2);
   assert.equal(gmailCalls, 1);
-  console.log('PASS authorized recipients use independent platform SMTP and tenant Gmail transports; blocked and rejected mail cannot report success');
+  console.log('PASS real registrants can use platform SMTP without an allowlist; tenant Gmail stays restricted and synthetic or rejected mail cannot report success');
   await require('../src/lib/db/prisma.ts').prisma.$disconnect();
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -8,8 +8,9 @@ export const deliverableEmail = z.email().refine(address =>
 export function emailDeliveryAllowed(to: string, channel: 'platform' | 'gmail' | 'smtp') {
   if (!deliverableEmail.safeParse(to).success) return false;
   if (process.env.WORKPULSE_DEPLOYMENT === 'aws-evaluation') {
+    if (channel === 'platform') return true;
     const allowed = (process.env.WORKPULSE_AWS_EMAIL_RECIPIENTS ?? '').split(',').map(email => email.trim().toLowerCase());
-    return allowed.includes(to.toLowerCase()) && channel !== 'smtp';
+    return channel === 'gmail' && allowed.includes(to.toLowerCase());
   }
   return process.env.VERCEL_ENV !== 'preview';
 }

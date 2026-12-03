@@ -15,12 +15,12 @@ async function lockAdministrator(tx: Prisma.TransactionClient, id: string) {
   await tx.$queryRaw`SELECT id FROM "PlatformAdministrator" WHERE id = ${id} FOR UPDATE`;
 }
 
-async function attempt(tx: Prisma.TransactionClient, identifier: string, limit = 5) {
+async function attempt(tx: Prisma.TransactionClient, identifier: string, limit = 5, windowMs = WINDOW_MS) {
   const key = tokenHash(identifier);
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
   const now = new Date();
   const previous = await tx.platformAuthenticationAttempt.findUnique({ where: { key } });
-  if (previous && now.getTime() - previous.windowStart.getTime() < WINDOW_MS) {
+  if (previous && now.getTime() - previous.windowStart.getTime() < windowMs) {
     if (previous.attempts >= limit) return false;
     await tx.platformAuthenticationAttempt.update({ where: { key }, data: { attempts: { increment: 1 } } });
   } else {

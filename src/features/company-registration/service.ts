@@ -47,10 +47,12 @@ function verificationOrigin() {
 async function budget(db: PrismaClient, purpose: 'submit' | 'verify', identity: string) {
   // Commit budgets independently: failed validation/verification cannot roll them back.
   const allowed = await db.$transaction(async tx => {
-    if (!await consumeAuthenticationAttempt(tx, 'company-registration:' + purpose + ':global', purpose === 'submit' ? 200 : 500)) return false;
-    return consumeAuthenticationAttempt(tx, 'company-registration:' + purpose + ':' + identity, purpose === 'submit' ? 5 : 20);
+    const prefix = 'company-registration:' + purpose + ':';
+    if (!await consumeAuthenticationAttempt(tx, prefix + identity, purpose === 'submit' ? 5 : 20)) return false;
+    if (!await consumeAuthenticationAttempt(tx, prefix + 'global', purpose === 'submit' ? 30 : 500)) return false;
+    return purpose === 'verify' || await consumeAuthenticationAttempt(tx, prefix + 'daily', 150, 24 * 60 * 60_000);
   }, options);
-  if (!allowed) fail('RATE_LIMITED', 'Too many attempts. Please try again in 15 minutes.');
+  if (!allowed) fail('RATE_LIMITED', 'Too many attempts. Please try again later.');
 }
 
 async function emailProof(db: PrismaClient, record: { id: string; email: string; companyName: string }, invitation: ReturnType<typeof issueRegistrationOtp>, sender: Sender) {
