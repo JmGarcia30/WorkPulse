@@ -6,11 +6,11 @@ import { consumeAuthenticationAttempt } from '@/features/platform-admin/service'
 import { platformEmail, platformPassword } from '@/features/platform-admin/credentials';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
 import { staffTokenHash } from '@/lib/auth/staff-security';
-import { sendEmail } from '@/lib/email';
+import { sendPlatformEmail } from '@/lib/email';
 import { AccountSecurityError } from './profile';
 import { hasVerifiedMailbox, verifiedStaffSelection } from './notifications';
 
-export const RECOVERY_RESPONSE = 'If this is a verified, eligible account in this workspace, a password reset email will be sent. Check your inbox or contact HR.';
+export const RECOVERY_RESPONSE = 'If a reset email arrives, use the link within 15 minutes. If it does not arrive, check your spam folder, try again later, or contact HR.';
 export async function requestStaffPasswordReset(db: PrismaClient, organizationId: string, emailInput: unknown, schedule: (work: () => Promise<void>) => Promise<void> = work => work()) {
   const email = platformEmail.safeParse(emailInput);
   if (!email.success) return RECOVERY_RESPONSE;
@@ -30,10 +30,13 @@ export async function requestStaffPasswordReset(db: PrismaClient, organizationId
     const token = randomBytes(32).toString('hex'), expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
     await tx.staffPasswordReset.create({ data: { tokenHash: staffTokenHash(token), organizationId, userId: user.id, expiresAt } });
     await tx.accountSecurityEvent.create({ data: { organizationId, subjectIdentifier: user.id, action: 'PASSWORD_RESET_REQUESTED', success: true } });
-    return { email: user.email, url: `${origin}/reset-password#token=${token}`, expiresAt };
+    return { email: user.email, url: `${origin}/reset-password#token=${token}`, tokenHash: staffTokenHash(token) };
   });
   if (result) await schedule(async () => {
-    try { await sendEmail({ to: result.email, subject: 'Reset your WorkPulse password', text: `Reset your password using this single-use link: ${result.url}\nIt expires in 15 minutes. Ignore this message if you did not request it.`, html: `<p>Reset your password using this single-use link:</p><p><a href="${result.url}">Reset password</a></p><p>It expires in 15 minutes. Ignore this message if you did not request it.</p>`, sensitive: true, requireConfiguredSender: true, senderName: 'WorkPulse Security' }); } catch { /* Public outcome stays generic; no bearer token is logged or returned. */ }
+    const delivery = await sendPlatformEmail({ to: result.email, subject: 'Reset your WorkPulse password', text: `Reset your password using this single-use link: ${result.url}\nIt expires in 15 minutes. Ignore this message if you did not request it.`, html: `<p>Reset your password using this single-use link:</p><p><a href="${result.url}">Reset password</a></p><p>It expires in 15 minutes. Ignore this message if you did not request it.</p>`, sensitive: true, requireConfiguredSender: true, senderName: 'WorkPulse Security' });
+    if (!delivery.success) {
+      await db.staffPasswordReset.updateMany({ where: { tokenHash: result.tokenHash, organizationId, consumedAt: null }, data: { expiresAt: new Date() } });
+    }
   });
   return RECOVERY_RESPONSE;
 }

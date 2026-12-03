@@ -1,15 +1,14 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { hash, compare } from 'bcryptjs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
 import { initializeOrganization, OrganizationOnboardingError, workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
 import { consumeAuthenticationAttempt } from '@/features/platform-admin/service';
 import { platformEmail } from '@/features/platform-admin/credentials';
-import { workspaceSlug } from '@/features/platform-admin/onboarding-schema';
 import { parsePlatformHost, publicOrigin } from '@/lib/tenant/host';
 import { sendCompanyRegistrationVerificationEmail } from '@/lib/email';
-import { companyRegistration, companySlugBase, type RegistrationInput } from './schema';
+import { companyRegistration, companySlugBase, type RegistrationInput, type RegistrationState } from './schema';
 import { issueRegistrationOtp, matchesRegistrationOtp } from './otp';
 
 export class RegistrationError extends Error {
@@ -18,7 +17,22 @@ export class RegistrationError extends Error {
 function fail(code: string, message: string): never { throw new RegistrationError(code, message); }
 type Sender = typeof sendCompanyRegistrationVerificationEmail;
 const options = { maxWait: 10000, timeout: 20000 };
-const pendingMessage = 'Check your email for your six-digit code. If you already have an account, sign in to your workspace.';
+const pendingMessage = 'Check your email for your six-digit code.';
+
+export async function isCompromisedPassword(password: string) {
+  const digest = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase();
+  try {
+    const response = await fetch(`https://api.pwnedpasswords.com/range/${digest.slice(0, 5)}`, {
+      headers: { 'Add-Padding': 'true' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error();
+    const entries = (await response.text()).trim().split(/\r?\n/);
+    if (!entries.length || !entries.every(entry => /^[A-F0-9]{35}:\d+$/.test(entry))) throw new Error();
+    return entries.some(entry => entry.slice(0, 35) === digest.slice(5) && Number(entry.slice(36)) > 0);
+  } catch {
+    return fail('PASSWORD_CHECK_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.');
+  }
+}
 
 function verificationOrigin() {
   workspaceActivationOrigin('registration-check');
@@ -49,13 +63,14 @@ async function emailProof(db: PrismaClient, record: { id: string; email: string;
   if (!success) fail('DELIVERY_FAILED', 'We could not send your verification email. Your workspace has not been created. Try sending again after 60 seconds.');
 }
 
-export async function registerCompany(db: PrismaClient, raw: RegistrationInput, browserProof: string, sender: Sender = sendCompanyRegistrationVerificationEmail) {
+export async function registerCompany(db: PrismaClient, raw: RegistrationInput, browserProof: string, sender: Sender = sendCompanyRegistrationVerificationEmail, checkPassword = isCompromisedPassword): Promise<RegistrationState> {
   const parsed = companyRegistration.safeParse(raw);
   if (!parsed.success) fail('INVALID_INPUT', parsed.error.issues[0]?.message ?? 'Review your registration details.');
   if (!isActivationTokenFormatValid(browserProof)) fail('INVALID_INPUT', 'Please reload the registration page and try again.');
   verificationOrigin();
   const input = parsed.data;
   await budget(db, 'submit', input.email);
+  if (await checkPassword(input.password)) fail('INVALID_PASSWORD', 'This password has appeared in a data breach. Choose a different password.');
   const passwordHash = await hash(input.password, 12);
   const invitation = issueRegistrationOtp(input.email);
   const browserHash = hashActivationToken(browserProof);
@@ -66,13 +81,15 @@ export async function registerCompany(db: PrismaClient, raw: RegistrationInput, 
     if (previous?.verifiedAt) return null;
     // Never replace a live registration's name/password with an unauthenticated retry.
     if (previous && previous.expiresAt > new Date()) return null;
+    await availableSlug(tx, input.companyName);
     const data = { companyName: input.companyName, administratorName: input.administratorName, passwordHash, browserHash,
       tokenHash: null, otpHash: invitation.hash, otpNonce: invitation.nonce, otpAttempts: 0,
       expiresAt: invitation.expiresAt, lastIssuedAt: new Date(), deliveryStatus: 'PENDING' as const };
     return tx.companyRegistration.upsert({ where: { email: input.email }, create: { email: input.email, ...data }, update: data });
   }, options);
-  if (record) await emailProof(db, record, invitation, sender);
-  return { success: pendingMessage, email: input.email, retryAt: (record?.lastIssuedAt.getTime() ?? Date.now()) + 60000 };
+  if (!record) return { error: 'No new verification email was sent. If you started registration, continue to verification or request another code.', email: input.email };
+  await emailProof(db, record, invitation, sender);
+  return { success: pendingMessage, email: input.email, retryAt: record.lastIssuedAt.getTime() + 60000 };
 }
 
 export async function resendCompanyVerification(db: PrismaClient, email: string, browserProof: string, sender: Sender = sendCompanyRegistrationVerificationEmail, registrationPassword = '') {
@@ -95,18 +112,20 @@ export async function resendCompanyVerification(db: PrismaClient, email: string,
     return tx.companyRegistration.update({ where: { id: previous.id }, data: { tokenHash: null, otpHash: invitation.hash, otpNonce: invitation.nonce, otpAttempts: 0, expiresAt: invitation.expiresAt, lastIssuedAt: new Date(), deliveryStatus: 'PENDING' } });
   }, options);
   if (record && 'cooldown' in record) return { error: 'Wait 60 seconds before sending another code.', retryAt: record.cooldown, email: parsed.data };
-  if (record) await emailProof(db, record, invitation, sender);
+  if (!record) return { error: 'No new verification email was sent. Check the email address and try again.' };
+  await emailProof(db, record, invitation, sender);
   return { success: pendingMessage, email: parsed.data, retryAt: Date.now() + 60000 };
 }
 
 async function availableSlug(tx: Prisma.TransactionClient, name: string) {
-  const base = companySlugBase(name);
-  for (let index = 0; index < 8; index++) {
-    const slug = workspaceSlug.parse(index === 0 ? base : base + '-' + randomBytes(5).toString('hex'));
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-slug:' + slug}, 0))::text`;
-    if (!await tx.organization.findFirst({ where: { slug: { equals: slug, mode: 'insensitive' } }, select: { id: true } })) return slug;
+  const slug = companySlugBase(name);
+  if (!slug) fail('INVALID_INPUT', 'Start registration with a company name that can form a valid workspace address.');
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-slug:' + slug}, 0))::text`;
+  if (await tx.organization.findFirst({ where: { slug: { equals: slug, mode: 'insensitive' } }, select: { id: true } }) ||
+      await tx.organizationSlugAlias.findUnique({ where: { slug }, select: { slug: true } })) {
+    fail('SLUG_IN_USE', 'That workspace address is already in use. Choose a different company name.');
   }
-  return fail('RETRY_REQUIRED', 'We could not reserve your workspace. Please try verification again.');
+  return slug;
 }
 
 export async function verifyCompanyRegistration(db: PrismaClient, token: string, browserProof: string, registrationPassword = '', email = '') {
@@ -161,6 +180,7 @@ async function verifyOtp(db: PrismaClient, email: string, code: string, browserP
     if (record.verifiedAt) return error('USED_CODE', 'This registration has already been verified. Sign in to your workspace.');
     if (!record.otpHash || !record.otpNonce) return error('LEGACY_LINK', 'Use your pending verification link, or resend to receive a six-digit code.');
     if (record.expiresAt <= new Date()) return error('EXPIRED_CODE', 'Your code has expired. Request a new code.');
+    if (record.deliveryStatus !== 'SENT') return error('DELIVERY_UNCONFIRMED', 'Delivery of this code could not be confirmed. Request a new code.');
     if (record.otpAttempts >= 5) return error('ATTEMPTS_EXHAUSTED', 'Too many incorrect attempts. Request a new code.');
     const sameBrowser = isActivationTokenFormatValid(browserProof) && record.browserHash === hashActivationToken(browserProof);
     const validCode = /^\d{6}$/.test(code) && matchesRegistrationOtp(record.email, record.otpNonce, code, record.otpHash);

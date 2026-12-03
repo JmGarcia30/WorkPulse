@@ -2,7 +2,8 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { registerCompanyAction, resendCompanyVerificationAction, verifyCompanyRegistrationAction } from './actions';
-import type { RegistrationState } from './schema';
+import { companyRegistrationForm, registrationPasswordChecks, type RegistrationState } from './schema';
+import { deliverableEmail } from '@/lib/email/delivery-policy';
 import styles from '@/app/request-demo/request-demo.module.css';
 
 function RegistrationPassword({ name = 'password', optional = false }: { name?: string; optional?: boolean }) {
@@ -15,12 +16,53 @@ function RegistrationPassword({ name = 'password', optional = false }: { name?: 
 
 export function CompanyRegistrationForm() {
   const [state, action, pending] = useActionState(registerCompanyAction, {});
-  return <form action={action} className={styles.form}>
-    <label>Company name<input name="companyName" autoComplete="organization" minLength={2} maxLength={150} required /></label>
-    <label>Your name<input name="administratorName" autoComplete="name" minLength={2} maxLength={100} required /></label>
-    <label>Work email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-    <RegistrationPassword />
-    <p id="password-help" style={{ fontSize: 13, lineHeight: 1.6, color: '#625e5a' }}>Use 14–72 characters, at most 72 UTF-8 bytes.</p>
+  const [fields, setFields] = useState({ companyName: '', administratorName: '', email: '', password: '', confirmation: '' });
+  const [visible, setVisible] = useState(false);
+  const [localErrors, setLocalErrors] = useState<RegistrationState['fields']>({});
+  const [serverErrors, setServerErrors] = useState<RegistrationState | null>(null);
+  const checks = registrationPasswordChecks(fields.password);
+
+  function field(name: keyof typeof fields) {
+    const error = localErrors?.[name]?.[0] ?? (serverErrors === state ? undefined : state.fields?.[name]?.[0]);
+    return {
+      input: { name, value: fields[name], required: true, 'aria-invalid': !!error, 'aria-describedby': error ? `${name}-error` : undefined,
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+          setFields({ ...fields, [name]: event.target.value });
+          setLocalErrors({ ...localErrors, [name]: undefined, ...(name === 'password' ? { confirmation: undefined } : {}) });
+          setServerErrors(state);
+        },
+      },
+      error: error && <span id={`${name}-error`} className={styles.errorMessage} role="alert">{error}</span>,
+    };
+  }
+  const company = field('companyName'), name = field('administratorName'), email = field('email');
+  const password = field('password'), confirmation = field('confirmation');
+
+  return <form action={action} noValidate className={styles.form} onSubmit={event => {
+    const parsed = companyRegistrationForm.safeParse(fields);
+    const errors: RegistrationState['fields'] = parsed.success ? {} : parsed.error.flatten().fieldErrors;
+    if (!deliverableEmail.safeParse(fields.email.trim()).success && !errors.email) errors.email = ['Enter a real work email address.'];
+    setLocalErrors(errors);
+    const first = Object.keys(errors)[0];
+    if (first) {
+      event.preventDefault();
+      const input = event.currentTarget.elements.namedItem(first);
+      if (input instanceof HTMLElement) input.focus();
+    }
+  }}>
+    <label>Company name<input {...company.input} autoComplete="organization" maxLength={150} />{company.error}</label>
+    <label>Your name<input {...name.input} autoComplete="name" maxLength={100} />{name.error}</label>
+    <label>Work email<input {...email.input} type="email" autoComplete="email" maxLength={254} />{email.error}</label>
+    <label>Password<input {...password.input} type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={72}
+      aria-describedby={['password-help', password.input['aria-describedby']].filter(Boolean).join(' ')} />{password.error}</label>
+    <label>Confirm password<input {...confirmation.input} type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={72} />{confirmation.error}</label>
+    <button type="button" aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? 'Hide passwords' : 'Show passwords'}</button>
+    <ul id="password-help" aria-live="polite" className="text-sm">
+      <li>{checks.length ? 'Met' : 'Required'} · At least 15 characters</li>
+      <li>{checks.size && fields.password ? 'Met' : 'Required'} · At most 72 UTF-8 bytes</li>
+      <li>{checks.unpredictable ? 'Met' : 'Required'} · Avoid repeated or predictable patterns</li>
+      <li>{fields.confirmation && fields.password === fields.confirmation ? 'Met' : 'Required'} · Passwords match</li>
+    </ul>
     <p className="text-sm text-[var(--wp-text-muted)]">We will create your workspace after you verify your email with a six-digit code.</p>
     <button disabled={pending} type="submit">{pending ? 'Sending verification…' : 'Create company workspace'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}

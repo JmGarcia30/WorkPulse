@@ -9,7 +9,8 @@ import { requireRegistrationHost } from './host';
 import { isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
 import { RegistrationError, registerCompany, resendCompanyVerification, verifyCompanyRegistration } from './service';
 import { OrganizationOnboardingError } from '@/features/platform-admin/onboarding';
-import type { RegistrationState } from './schema';
+import { companyRegistrationForm, type RegistrationState } from './schema';
+import { deliverableEmail } from '@/lib/email/delivery-policy';
 
 const cookieName = process.env.NODE_ENV === 'production' ? '__Host-workpulse_registration' : 'workpulse_registration';
 function failure(error: unknown): RegistrationState {
@@ -27,13 +28,19 @@ async function browserProof(create: boolean) {
 
 export async function registerCompanyAction(_state: RegistrationState, form: FormData): Promise<RegistrationState> {
   await requireRegistrationHost();
-  const email = String(form.get('email') ?? '');
+  const input = companyRegistrationForm.safeParse(Object.fromEntries(form));
+  if (!input.success) return { fields: input.error.flatten().fieldErrors };
+  const { email } = input.data;
+  if (!deliverableEmail.safeParse(email).success) return { fields: { email: ['Enter a real work email address.'] } };
   try {
-    await registerCompany(prisma, { companyName: String(form.get('companyName') ?? ''), administratorName: String(form.get('administratorName') ?? ''), email, password: String(form.get('password') ?? '') }, await browserProof(true));
+    const result = await registerCompany(prisma, input.data, await browserProof(true));
+    if (!result.success) return result;
   } catch (error) {
+    if (error instanceof RegistrationError && error.code === 'SLUG_IN_USE') return { fields: { companyName: [error.message] } };
+    if (error instanceof RegistrationError && error.code === 'INVALID_PASSWORD') return { fields: { password: [error.message] } };
     return { ...failure(error), ...(error instanceof RegistrationError && error.code === 'DELIVERY_FAILED' ? { email } : {}) };
   }
-  redirect('/register/verify#email=' + encodeURIComponent(email.trim().toLowerCase()));
+  redirect('/register/verify#email=' + encodeURIComponent(email));
 }
 
 export async function resendCompanyVerificationAction(_state: RegistrationState, form: FormData): Promise<RegistrationState> {

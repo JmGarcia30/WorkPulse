@@ -1,6 +1,8 @@
 const assert=require('assert/strict'),Module=require('module');require('tsx/cjs');
-const load=Module._load;Module._load=function(n,p,m){if(n==='server-only')return {};return load.call(this,n,p,m)};
+let createTransport;
+const load=Module._load;Module._load=function(n,p,m){if(n==='server-only')return {};if(n==='nodemailer')return {createTransport: options => createTransport(options)};return load.call(this,n,p,m)};
 process.env.PLATFORM_ROOT_DOMAIN='workpulse-54-79-119-77.sslip.io';process.env.PLATFORM_PUBLIC_ORIGIN='https://workpulse-54-79-119-77.sslip.io';process.env.WORKPULSE_PATH_TENANCY='1';
+process.env.WORKPULSE_DEPLOYMENT='aws-evaluation';
 const origin=process.env.PLATFORM_PUBLIC_ORIGIN,{workspaceBase,tenantUrl}=require('../src/features/email-integration/service.ts');
 assert.equal(workspaceBase('company-a',origin+'/w/company-a'),origin+'/w/company-a');
 assert.equal(workspaceBase('company-b',origin+'/w/company-b'),origin+'/w/company-b');
@@ -8,4 +10,41 @@ assert.equal(workspaceBase('saga',origin+'/saga'),origin+'/saga');
 assert.equal(tenantUrl('company-a','authorize','synthetic-proof',origin+'/w/company-a'),origin+'/api/email-integration/google/authorize?state=synthetic-proof');
 for(const supplied of [origin+'/w/company-b',origin+'/w/company-a/other',origin+'/w/company-a?next=evil',origin+'/w/company-a#proof','https://evil.invalid/w/company-a',origin+':3000/w/company-a'])assert.throws(()=>workspaceBase('company-a',supplied));
 console.log('PASS canonical shared-workspace OAuth routing and cross-organization/origin rejection');
-(async()=>{let calls=0;global.fetch=async()=>{calls++;throw Error('Unexpected outbound request')};const email=await require('../src/lib/email/index.ts').sendEmail({to:'blocked@evaluation.invalid',subject:'Synthetic blocked delivery',html:'Synthetic'});assert.equal(email.success,false);await assert.rejects(()=>require('../src/features/email-integration/google.ts').googleProvider.send('synthetic-token','synthetic-message'));assert.equal(calls,0);console.log('PASS SMTP and Gmail remain blocked before outbound requests');await require('../src/lib/db/prisma.ts').prisma.$disconnect();})().catch(()=>{console.error('Email routing/block verification failed');process.exitCode=1});
+(async () => {
+  process.env.VERCEL_ENV = 'preview';
+  process.env.WORKPULSE_AWS_EMAIL_RECIPIENTS = 'approved@workpulse-mail-check.net,blocked@evaluation.invalid';
+  const { googleProvider } = require('../src/features/email-integration/google.ts');
+  const blocked = { to: 'blocked@evaluation.invalid', subject: 'Fixture', html: 'Fixture' };
+  const approved = { ...blocked, to: 'approved@workpulse-mail-check.net' };
+  let gmailCalls = 0, smtpCalls = 0, acceptSmtp = true;
+  global.fetch = async url => {
+    assert.match(url, /^https:\/\/gmail\.googleapis\.com\//);
+    gmailCalls++;
+    return new Response(null, { status: 200 });
+  };
+  createTransport = options => {
+    assert.equal(options.host, 'smtp.provider.test');
+    assert.equal(options.port, 587);
+    assert.equal(options.requireTLS, true);
+    return { async sendMail(message) {
+      smtpCalls++;
+      assert.equal(message.to, approved.to);
+      assert.equal(message.from.address, 'sender@workpulse-mail-check.net');
+      return acceptSmtp ? { accepted: [approved.to], rejected: [] } : { accepted: [], rejected: [approved.to] };
+    } };
+  };
+  Object.assign(process.env, { PLATFORM_SMTP_HOST: 'smtp.provider.test', PLATFORM_SMTP_USER: 'smtp-user', PLATFORM_SMTP_PASSWORD: 'fixture', PLATFORM_EMAIL_FROM: 'sender@workpulse-mail-check.net' });
+  const mailer = require('../src/lib/email/index.ts');
+  assert.equal((await mailer.sendEmail(approved)).success, false);
+  assert.equal((await mailer.sendPlatformEmail(blocked)).success, false);
+  await assert.rejects(() => googleProvider.send('fixture', 'fixture', blocked.to));
+  assert.equal(smtpCalls + gmailCalls, 0);
+  assert.equal((await mailer.sendPlatformEmail(approved)).success, true);
+  acceptSmtp = false;
+  assert.equal((await mailer.sendPlatformEmail(approved)).success, false);
+  await googleProvider.send('fixture', 'fixture', approved.to);
+  assert.equal(smtpCalls, 2);
+  assert.equal(gmailCalls, 1);
+  console.log('PASS authorized recipients use independent platform SMTP and tenant Gmail transports; blocked and rejected mail cannot report success');
+  await require('../src/lib/db/prisma.ts').prisma.$disconnect();
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -157,8 +157,8 @@ async function sendInTransaction(tx: Prisma.TransactionClient, organizationId: s
       };
       if (credentials.expiresAt <= Date.now() + 60000) await refresh();
       const raw = await composeGmailMessage({ ...input, from: record.email, organizationName: org.name });
-      try { await provider.send(credentials.accessToken, raw); }
-      catch (error) { if (error instanceof EmailIntegrationError && error.code === 'ACCESS_EXPIRED') { await refresh(); await provider.send(credentials.accessToken, raw); } else throw error; }
+      try { await provider.send(credentials.accessToken, raw, input.to); }
+      catch (error) { if (error instanceof EmailIntegrationError && error.code === 'ACCESS_EXPIRED') { await refresh(); await provider.send(credentials.accessToken, raw, input.to); } else throw error; }
       await tx.organizationEmailIntegration.update({ where: { organizationId }, data: { status: 'CONNECTED', lastError: null, retryAt: null, lastSentAt: new Date(), ...(testActor ? { testedAt: new Date() } : {}) } });
       return { success: true, code: 'SENT' };
     } catch (error) {

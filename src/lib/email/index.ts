@@ -4,6 +4,7 @@ import { publicOrigin } from '@/lib/tenant/host';
 import { recruitmentOrganization, sendCompanyRecruitmentEmail, sendCompanyApplicantAccessEmail, sendSagaRecruitment } from './recruitment';
 import { deliverHrEmail, type HrNotificationInput } from './hr';
 import type { EmailInlineLogo } from '@/features/email-integration/google';
+import { deliverableEmail, emailDeliveryAllowed } from './delivery-policy';
 
 export interface EmailLogEntry {
   id: string;
@@ -42,8 +43,8 @@ function unquoteEmailEnv(value: string | undefined) {
 }
 
 function configuredSmtpCredentials() {
-  const user = unquoteEmailEnv(process.env.GMAIL_USER || process.env.SMTP_USER);
-  const rawPass = unquoteEmailEnv(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD);
+  const user = unquoteEmailEnv(process.env.SMTP_HOST ? process.env.SMTP_USER : process.env.GMAIL_USER || process.env.SMTP_USER);
+  const rawPass = unquoteEmailEnv(process.env.SMTP_HOST ? process.env.SMTP_PASSWORD : process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD);
   // Google sometimes displays its 16-letter App Password in four space-separated groups.
   const pass = !process.env.SMTP_HOST && /^[a-z]{4}(?: [a-z]{4}){3}$/i.test(rawPass) ? rawPass.replace(/ /g, '') : rawPass;
   return { user, pass };
@@ -107,9 +108,33 @@ interface SendEmailParams {
   inlineLogo?: EmailInlineLogo;
 }
 
+export async function sendPlatformEmail(message: SendEmailParams) {
+  if (!emailDeliveryAllowed(message.to, 'platform')) return { success: false };
+  if (process.env.WORKPULSE_DEPLOYMENT !== 'aws-evaluation') return sendEmail(message);
+
+  const host = unquoteEmailEnv(process.env.PLATFORM_SMTP_HOST);
+  const user = unquoteEmailEnv(process.env.PLATFORM_SMTP_USER);
+  const pass = unquoteEmailEnv(process.env.PLATFORM_SMTP_PASSWORD);
+  const from = unquoteEmailEnv(process.env.PLATFORM_EMAIL_FROM);
+  if (!host || !user || !pass || !deliverableEmail.safeParse(from).success) {
+    console.warn('[WorkPulse Platform Email] Sender configuration is incomplete.');
+    return { success: false };
+  }
+  try {
+    const smtp = nodemailer.createTransport({ host, port: 587, secure: false, requireTLS: true,
+      auth: { user, pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000 });
+    const result = await smtp.sendMail({ from: { name: message.senderName || 'WorkPulse', address: from },
+      to: message.to, subject: message.subject, text: message.text, html: message.html });
+    return { success: result.accepted.length === 1 && result.rejected.length === 0 };
+  } catch (error) {
+    console.warn('[WorkPulse Platform Email] SMTP delivery failed:', smtpFailureDiagnostic(error));
+    return { success: false };
+  }
+}
+
 export async function sendEmail({ to, subject, html, text, sensitive = false, senderName, requireConfiguredSender = false, inlineLogo }: SendEmailParams): Promise<{ success: boolean; mode: 'smtp' | 'preview_log'; id: string }> {
   // Preview never sends or retains message bodies, even with inherited SMTP credentials.
-  if (process.env.VERCEL_ENV === 'preview') return { success: false, mode: 'preview_log', id: 'preview_delivery_disabled' };
+  if (process.env.VERCEL_ENV === 'preview' || (process.env.WORKPULSE_DEPLOYMENT === 'aws-evaluation' && !emailDeliveryAllowed(to, 'smtp'))) return { success: false, mode: 'preview_log', id: 'preview_delivery_disabled' };
   const plainText = text || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const id = `email_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
   const transporter = getTransporter();
@@ -202,7 +227,7 @@ export async function sendApplicantVerificationEmail(input: { organizationId: st
 
 export function sendCompanyRegistrationVerificationEmail(input: { to: string; organizationName: string; code: string; verificationUrl: string; expiresAt: Date }) {
   const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
-  return sendEmail({
+  return sendPlatformEmail({
     to: input.to, subject: 'Verify your company email — WorkPulse',
     sensitive: true, senderName: 'WorkPulse', requireConfiguredSender: true,
     text: `Your WorkPulse verification code is: ${input.code}\nVerify your email to create ${input.organizationName}: ${input.verificationUrl}\nThis code expires in 10 minutes (${input.expiresAt.toISOString()}) and can only be used once. On another browser, enter your email and registration password too. Never share this code. If you did not register, ignore this email. No workspace has been created.`,

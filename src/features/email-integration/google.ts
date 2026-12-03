@@ -3,6 +3,7 @@ import MailComposer from 'nodemailer/lib/mail-composer';
 import { z } from 'zod';
 import { publicOrigin, parsePlatformHost } from '@/lib/tenant/host';
 import { encryptionConfigured } from './crypto';
+import { emailDeliveryAllowed } from '@/lib/email/delivery-policy';
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 export const GOOGLE_SCOPES = ['openid', 'email', GMAIL_SEND_SCOPE];
@@ -15,7 +16,7 @@ export type GoogleGrant = Credentials & { email: string; subject: string };
 export interface GmailProvider {
   exchange(code: string, verifier: string): Promise<GoogleGrant>;
   refresh(refreshToken: string): Promise<{ accessToken: string; expiresAt: number; refreshToken?: string }>;
-  send(accessToken: string, raw: string): Promise<void>;
+  send(accessToken: string, raw: string, recipient?: string): Promise<void>;
   revoke(token: string): Promise<boolean>;
 }
 export function googleConfiguration() {
@@ -59,8 +60,9 @@ export const googleProvider: GmailProvider = {
     if (token.scope && !token.scope.split(' ').includes(GMAIL_SEND_SCOPE)) throw new EmailIntegrationError('RECONNECT_REQUIRED');
     return { accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt: Date.now() + token.expires_in * 1000 };
   },
-  async send(accessToken, raw) {
-    if (process.env.VERCEL_ENV === 'preview') throw new EmailIntegrationError('SEND_FAILED');
+  async send(accessToken, raw, recipient) {
+    if ((process.env.VERCEL_ENV === 'preview' || process.env.WORKPULSE_DEPLOYMENT === 'aws-evaluation') &&
+      (!recipient || !emailDeliveryAllowed(recipient, 'gmail'))) throw new EmailIntegrationError('SEND_FAILED');
     const response = await request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
     if (response.ok) return;
     const data = await response.json().catch(() => ({}));
