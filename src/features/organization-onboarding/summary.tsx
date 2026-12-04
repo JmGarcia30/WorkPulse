@@ -1,49 +1,133 @@
-﻿import { hasWorkspaceService, serviceLabels } from '@/lib/tenant/services';
+﻿import { Building2, Layers, Palette, Settings2, Users } from 'lucide-react';
+import Link from 'next/link';
+import { hasWorkspaceService, serviceLabels } from '@/lib/tenant/services';
 import { dailyPayBases, payFrequencies, weekdays, type Configuration } from './schema';
 
-export function ApplicationSummary({ data, organization, email, workspace }: {
-  data: Configuration; organization: string; email: string; workspace: string;
+export function ApplicationSummary({
+  data,
+  organization,
+  email,
+  workspace,
+}: {
+  data: Configuration;
+  organization: string;
+  email: string;
+  workspace: string;
 }) {
   const { profile, services, branding, workforce, policies } = data;
   const has = (service: keyof typeof serviceLabels) => hasWorkspaceService(services, service);
   const calendar = policies.payrollCalendar;
-  const day = (value: number | 'MONTH_END') => value === 'MONTH_END' ? 'Last day of the month' : 'Day ' + value;
-  const groups = [
-    { title: 'Organization profile', rows: [
-      ['Organization', organization], ['Industry', profile.industry], ['Size', profile.size],
-      ['Business address', profile.address], ['Contact', profile.contactEmail + ' · ' + profile.phone],
-      ['Administrator email', email], ['Time zone', profile.timeZone],
-    ] },
-    { title: 'Workspace personalization', rows: [
-      ['Workspace URL', workspace], ['Primary color', branding.primaryColor], ['Accent color', branding.accentColor],
-    ] },
-    { title: 'Workforce structure', rows: [
-      ['Departments', workforce.departments.join(', ')], ['Job positions', workforce.positions.join(', ')],
-      ['Employment types', workforce.employmentTypes.join(', ')], ...has('ATTENDANCE') ? [['Working days', workforce.days.map(day => weekdays[day - 1]).join(', ')],
-      ['Working hours', workforce.start + ' to ' + workforce.end],
-      ['Meal break', workforce.breakStart ? workforce.breakStart + ' for 1 hour' : 'None configured']] : [],
-    ] },
-    { title: 'HR configuration', rows: [
-      ...(has('ATTENDANCE') ? [['Attendance', policies.graceMinutes + ' minute grace period']] : []),
-      ...(has('PAYROLL') ? [['Payroll frequency', payFrequencies[policies.payFrequency]], ['Daily pay basis', dailyPayBases[policies.dailyPayBasis]],
-        ...(calendar ? [
-          ['Default compensation basis', policies.compensationBasis?.toLowerCase() ?? 'Monthly'],
-          ['Coverage', calendar.frequency === 'SEMI_MONTHLY' ? `Days 1–${calendar.cutoff} and ${calendar.cutoff + 1}–month-end` : 'First day to month-end'],
-          [calendar.frequency === 'SEMI_MONTHLY' ? 'First coverage payday' : 'Payday', day(calendar.firstPayday)],
-          ...(calendar.secondPayday ? [['Month-end coverage payday', day(calendar.secondPayday)]] : []),
-        ] : [['Payday', (policies.payLagDays ?? 0) + ' calendar days after cutoff']]), ['Overtime hourly rate', policies.overtimeRate ?? 0], ['Late deduction per minute', policies.lateRate ?? 0], ['Undertime deduction per minute', policies.undertimeRate ?? 0], ['Absence deduction', policies.deductAbsences ? 'Daily rate' : 'None']] : []),
-      ...(has('LEAVE') ? [['Paid leave', policies.paidLeave.join(', ') || 'None configured'], ['Unpaid leave', policies.unpaidLeave.join(', ') || 'None configured']] : []),
-      ...(has('RECRUITMENT') ? [['Career portal', policies.careersEnabled ? 'Enabled' : 'Disabled']] : []), ['Requested services', services?.map(service => serviceLabels[service]).join(', ') ?? (policies.planTier === 'PRO' ? 'Legacy Pro application' : 'Legacy Basic application')],
-    ] },
+  const day = (value: number | 'MONTH_END') => (value === 'MONTH_END' ? 'Last day of month' : 'Day ' + value);
+
+  const payrollSummary = has('PAYROLL')
+    ? calendar
+      ? `${policies.compensationBasis?.toLowerCase() ?? 'monthly'} · ${payFrequencies[policies.payFrequency]} · ${
+          calendar.frequency === 'SEMI_MONTHLY'
+            ? `${day(calendar.firstPayday)} & ${day(calendar.secondPayday!)}`
+            : day(calendar.firstPayday)
+        }`
+      : `${payFrequencies[policies.payFrequency]} · ${policies.payLagDays ?? 0} days after cutoff`
+    : 'Not enabled';
+
+  const sections = [
+    {
+      step: 1,
+      title: 'Organization profile',
+      Icon: Building2,
+      summary: `${organization} · ${profile.industry} (${profile.size}) · ${profile.timeZone}`,
+      details: [
+        ['Business address', profile.address],
+        ['Contact', `${profile.contactEmail} · ${profile.phone}`],
+        ['Administrator email', email],
+      ],
+    },
+    {
+      step: 2,
+      title: 'Selected services',
+      Icon: Layers,
+      summary: services?.map(service => serviceLabels[service]).join(', ') ?? 'Core HR',
+      details: [],
+    },
+    {
+      step: 3,
+      title: 'Workspace personalization',
+      Icon: Palette,
+      summary: `Primary ${branding.primaryColor} · Accent ${branding.accentColor} · ${workspace}`,
+      details: [],
+    },
+    {
+      step: 4,
+      title: 'Workforce structure',
+      Icon: Users,
+      summary: `${workforce.departments.length} departments · ${workforce.positions.length} positions · ${workforce.employmentTypes.join(', ')}`,
+      details: [
+        ['Departments', workforce.departments.join(', ')],
+        ['Job positions', workforce.positions.join(', ')],
+        ...(has('ATTENDANCE')
+          ? [
+              ['Working days', workforce.days.map(d => weekdays[d - 1]).join(', ')],
+              ['Hours', `${workforce.start} to ${workforce.end}${workforce.breakStart ? ` (break at ${workforce.breakStart})` : ''}`],
+            ]
+          : []),
+      ],
+    },
+    {
+      step: 5,
+      title: 'Service configuration',
+      Icon: Settings2,
+      summary: payrollSummary,
+      details: [
+        ...(has('ATTENDANCE') ? [['Attendance grace period', `${policies.graceMinutes} minutes`]] : []),
+        ...(has('PAYROLL')
+          ? [
+              ['Daily pay basis', dailyPayBases[policies.dailyPayBasis]],
+              ['Overtime / Late / Undertime', `PHP ${policies.overtimeRate ?? 0}/hr · ${policies.lateRate ?? 0}/min · ${policies.undertimeRate ?? 0}/min`],
+            ]
+          : []),
+        ...(has('LEAVE')
+          ? [
+              ['Paid leave', policies.paidLeave.join(', ') || 'None configured'],
+              ['Unpaid leave', policies.unpaidLeave.join(', ') || 'None configured'],
+            ]
+          : []),
+        ...(has('RECRUITMENT') ? [['Career portal', policies.careersEnabled ? 'Enabled' : 'Disabled']] : []),
+      ],
+    },
   ];
-  return <div className="grid gap-4 sm:grid-cols-2">
-    {groups.map(group => <section className="rounded-xl border border-slate-200 p-4" key={group.title}>
-      <h3 className="mb-3 text-sm font-semibold">{group.title}</h3>
-      <dl className="space-y-2 text-sm">
-        {group.rows.map(([label, value]) => <div className="grid gap-0.5" key={label}>
-          <dt className="text-xs font-medium text-slate-600">{label}</dt><dd className="break-words">{value}</dd>
-        </div>)}
-      </dl>
-    </section>)}
-  </div>;
+
+  return (
+    <div className="space-y-3">
+      {sections.map(({ step, title, Icon, summary, details }) => (
+        <section key={title} className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FDF2F2] text-[#7A0000]">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-950">{title}</h3>
+                <p className="mt-0.5 break-words text-xs text-slate-600">{summary}</p>
+              </div>
+            </div>
+            <Link
+              href={`/register/onboarding?step=${step}`}
+              className="shrink-0 text-xs font-semibold text-[#7A0000] hover:underline"
+            >
+              Edit
+            </Link>
+          </div>
+          {details.length > 0 && (
+            <dl className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-slate-100 pt-3 text-xs sm:grid-cols-2">
+              {details.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="font-medium text-slate-500">{label}</dt>
+                  <dd className="break-words text-slate-800">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      ))}
+    </div>
+  );
 }
