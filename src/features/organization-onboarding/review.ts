@@ -70,7 +70,8 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
         departments: workforce.departments, jobPositions: workforce.positions, employmentTypes: workforce.employmentTypes,
         defaultPayFrequency: !services || services.includes('PAYROLL') ? policies.payFrequency : null,
         enabledServices: services,
-        payrollCalendar: services?.includes('PAYROLL') ? { frequency: policies.payFrequency, lag: policies.payLagDays ?? 0, secondLag: policies.secondPayLagDays, cutoff: policies.cutoffDay ?? 15, anchor: policies.payrollAnchor ?? null } : undefined,
+        defaultCompensationBasis: services?.includes('PAYROLL') ? policies.compensationBasis : undefined,
+        payrollCalendar: services?.includes('PAYROLL') ? policies.payrollCalendar ?? { frequency: policies.payFrequency, lag: policies.payLagDays ?? 0, secondLag: policies.secondPayLagDays, cutoff: policies.cutoffDay ?? 15, anchor: policies.payrollAnchor ?? null } : undefined,
       } });
       await tx.organizationBranding.create({ data: { organizationId, displayName: services ? registration.companyName : undefined, ...branding, logoStorageKey: uploadedKey,
         address: profile.address, contactEmail: profile.contactEmail, contactPhone: profile.phone } });

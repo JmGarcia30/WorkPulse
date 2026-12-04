@@ -65,6 +65,8 @@ interface PayrollConfigurationTabProps {
   policies: PolicyItem[];
   currentPolicy: PolicyItem | null;
   leaveTypes: LeaveTypeItem[];
+  defaultBasis?: 'MONTHLY' | 'DAILY' | 'HOURLY';
+  frequency?: string;
   statutorySetup?: PayrollStatutorySetupRow[] | null;
   selectedPeriod?: { id: string; name: string; payDate: Date } | null;
 }
@@ -76,6 +78,8 @@ export function PayrollConfigurationTab({
   currentPolicy,
   leaveTypes,
   statutorySetup,
+  defaultBasis,
+  frequency,
   selectedPeriod,
 }: PayrollConfigurationTabProps) {
   return (
@@ -95,7 +99,7 @@ export function PayrollConfigurationTab({
           </p>
         </div>
 
-        <details open={!compensations.length}><summary className="cursor-pointer text-sm font-semibold">Add or update salary</summary><CompensationForm employees={employees} profiles={statutorySetup ?? []} /></details>
+        <details open={!compensations.length}><summary className="cursor-pointer text-sm font-semibold">Add or update salary</summary><CompensationForm employees={employees} defaultBasis={defaultBasis} frequency={frequency} profiles={statutorySetup ?? []} /></details>
 
         {/* Existing Compensations Table */}
         <div className="mt-4 pt-4 border-t border-slate-100">
@@ -166,7 +170,7 @@ export function PayrollConfigurationTab({
 
       {statutorySetup && selectedPeriod && <StandardPayrollProfile rows={statutorySetup} periodId={selectedPeriod.id} />}
       <section className="space-y-3 rounded-xl border bg-white p-5"><h2 className="font-bold">4. Verified tax and contribution history</h2><p className="text-sm text-slate-600">Existing verified balances remain available across eligible periods. Enter zero only when supported by reviewed records; earlier cutoff contributions must be in the ledger.</p>{statutorySetup && selectedPeriod ? statutorySetup.map(row => <details key={row.id} open={statutorySetup.length === 1}><summary className="cursor-pointer text-sm font-semibold">{row.firstName} {row.lastName} - {row.opening ? 'Verified history saved' : 'History required'}</summary><TaxOpening row={row} payDate={selectedPeriod.payDate.toISOString().slice(0, 10)} /></details>) : <p>Select a payroll period first.</p>}</section>
-      <section className="space-y-3 rounded-xl border bg-white p-5"><h2 className="font-bold">5. Review and confirmation</h2><p className="text-sm text-slate-600">Confirm the saved employee setup, then return to payroll to check readiness and generate. Saving setup does not finalize payroll.</p>{statutorySetup?.map(row => <div key={row.id} className="rounded-lg border p-3 text-sm"><strong>{row.firstName} {row.lastName}</strong><p>Salary: {row.compensation ? row.compensation.currency + ' ' + row.compensation.baseRate + ' / month' : 'Salary setup required'}</p><p>Government coverage: {row.input ? 'Reviewed period inputs saved' : row.reusable ? 'Prior verified setup available for review below' : 'Review required in section 2'}</p><p>Attendance treatment: {row.input ? Object.entries(row.input.companyDeductionTreatment).map(([key, value]) => key + ': ' + value.replaceAll('_', ' ').toLowerCase()).join('; ') : 'Review required in section 3'}</p><p>History: {row.opening ? 'Verified opening history saved for ' + row.opening.payDate : 'Verified history required in section 4'}</p></div>)}{statutorySetup && selectedPeriod && <PayrollReuseSetup rows={statutorySetup} periodId={selectedPeriod.id} />}</section>
+      <section className="space-y-3 rounded-xl border bg-white p-5"><h2 className="font-bold">5. Review and confirmation</h2><p className="text-sm text-slate-600">Confirm the saved employee setup, then return to payroll to check readiness and generate. Saving setup does not finalize payroll.</p>{statutorySetup?.map(row => <div key={row.id} className="rounded-lg border p-3 text-sm"><strong>{row.firstName} {row.lastName}</strong><p>Salary: {row.compensation ? row.compensation.currency + ' ' + row.compensation.baseRate + ' · ' + row.compensation.compensationType.toLowerCase() : 'Salary setup required'}</p><p>Government coverage: {row.input ? 'Reviewed period inputs saved' : row.reusable ? 'Prior verified setup available for review below' : 'Review required in section 2'}</p><p>Attendance treatment: {row.input ? Object.entries(row.input.companyDeductionTreatment).map(([key, value]) => key + ': ' + value.replaceAll('_', ' ').toLowerCase()).join('; ') : 'Review required in section 3'}</p><p>History: {row.opening ? 'Verified opening history saved for ' + row.opening.payDate : 'Verified history required in section 4'}</p></div>)}{statutorySetup && selectedPeriod && <PayrollReuseSetup rows={statutorySetup} periodId={selectedPeriod.id} />}</section>
       <details id="advanced-payroll" className="space-y-4 scroll-mt-6">
         <summary className="cursor-pointer text-lg font-bold text-slate-900">Advanced Payroll Setup</summary>
         <p className="text-sm text-slate-600">Set up verified opening history and agency bases once, then reuse unchanged information in Run Payroll. Review exceptions, contribution eligibility, earnings, tax adjustments and evidence here. Unsupported tax methods remain blocked.</p>

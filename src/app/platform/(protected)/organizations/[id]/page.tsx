@@ -61,7 +61,7 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
         </div>
       </section>
       <section className="platform-card">
-        <div className="platform-card-header"><div><h2 className="platform-card-title">Recent platform changes</h2><p className="platform-card-description">This organization's recorded administrative actions</p></div><CalendarDays size={18} color="#7a0000"/></div>
+        <div className="platform-card-header"><div><h2 className="platform-card-title">Recent platform changes</h2><p className="platform-card-description">Recorded administrative actions for this organization</p></div><CalendarDays size={18} color="#7a0000"/></div>
         <div className="px-6 pb-5">
           {audits.length ? <ul className="divide-y divide-[#edf0ef]">{audits.map(audit => <li key={audit.id} className="py-3">
             <p className="text-xs font-semibold">{audit.action.replaceAll('_',' ').toLowerCase()}</p>

@@ -28,7 +28,7 @@ export async function saveWorkspaceStep(_state: WizardState, form: FormData): Pr
       const parsed = parseSection(section, form);
       if (!parsed.success) return section === 'services'
         ? { fields: { services: ['Choose services from the list.'] } }
-        : { fields: Object.fromEntries(Object.entries(parsed.error.flatten().fieldErrors)) };
+        : { fields: Object.fromEntries(Object.entries(parsed.error.flatten().fieldErrors)), error: parsed.error.issues[0]?.message };
       const logo = form.get('logo');
       if (section === 'branding' && logo instanceof File && logo.size > logoLimit) {
         return { fields: { logo: ['Use a logo no larger than 512 KB.'] } };

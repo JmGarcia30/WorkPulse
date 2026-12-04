@@ -107,6 +107,7 @@ export async function saveEmployeePayrollConfigurationAction(_state: PayrollActi
       employeeId: field('employeeId'),
       payrollPeriodId: field('payrollPeriodId'),
       monthlyBaseSalary: field('monthlyBaseSalary'),
+      compensationType: field('compensationType') || undefined,
       overtimePayPerHour: field('overtimePayPerHour'),
       undertimeDeductionPerHour: field('undertimeDeductionPerHour'),
       lateDeductionPerMinute: field('lateDeductionPerMinute'),

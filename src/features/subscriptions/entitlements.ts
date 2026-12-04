@@ -1,6 +1,6 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
-import { hasFeature } from './domain';
+import { workspaceHasFeature } from './domain';
 import { isCurrentEntitlement } from './domain';
 
 export type PaidFeature = 'aiResumeParsing' | 'advancedAnalytics' | 'gmailIntegration' | 'customBranding';
@@ -12,20 +12,17 @@ export async function getOrganizationEntitlement(organizationId: string) {
   ]);
   return { record, plans, active: isCurrentEntitlement(record) };
 }
-export async function requireOrganizationFeature(organizationId: string, feature: PaidFeature) {
+export async function organizationCanUseFeature(organizationId: string, feature: PaidFeature) {
   const [data, organization] = await Promise.all([
     prisma.organizationSubscription.findUnique({ where: { organizationId }, include: { plan: true } }),
     prisma.organization.findUnique({ where: { id: organizationId }, select: { enabledServices: true } }),
   ]);
-  const services = organization?.enabledServices ?? [];
-  if (services.length && feature === 'customBranding') return data;
-  if (services.length && feature === 'advancedAnalytics' && !services.includes('ANALYTICS')) throw new Error('SERVICE_UNAVAILABLE');
-  if (services.length && (feature === 'aiResumeParsing' || feature === 'gmailIntegration') && !services.includes('RECRUITMENT')) throw new Error('SERVICE_UNAVAILABLE');
-  if (!hasFeature(data, feature)) {
-    throw new Error('SUBSCRIPTION_FEATURE_UNAVAILABLE');
-  }
-  return data;
+  return !!organization && workspaceHasFeature(data, organization.enabledServices, feature);
 }
+export async function requireOrganizationFeature(organizationId: string, feature: PaidFeature) {
+  if (!await organizationCanUseFeature(organizationId, feature)) throw new Error('SUBSCRIPTION_FEATURE_UNAVAILABLE');
+}
+
 export const paidFeatureLabels: Record<PaidFeature, string> = {
   aiResumeParsing: 'AI resume parsing',
   advancedAnalytics: 'Advanced analytics',

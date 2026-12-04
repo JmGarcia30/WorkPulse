@@ -1,4 +1,5 @@
 ﻿import { z } from 'zod';
+import { compensationBases, fixedPayrollCalendarSchema, readPayrollDefaults } from '@/features/payroll/calendar-rules';
 import { requiredServices, workspaceServices } from '@/lib/tenant/services';
 import { brandColorSchema } from '@/features/organization-branding/schema';
 
@@ -61,6 +62,8 @@ export const policies = z.object({
   unpaidLeave: lines(100, 0),
   careersEnabled: z.boolean(),
   planTier: z.enum(['BASIC', 'PRO']).optional(),
+  payrollCalendar: fixedPayrollCalendarSchema.optional(),
+  compensationBasis: z.enum(compensationBases).optional(),
   payLagDays: z.number().int().min(0).max(31).optional(),
   secondPayLagDays: z.number().int().min(0).max(31).optional(),
   requiredRecruitmentDocuments: z.array(z.enum(Object.keys(recruitmentDocuments) as (keyof typeof recruitmentDocuments)[])).max(3).optional(),
@@ -101,7 +104,10 @@ export function parseSection(section: Section, form: FormData) {
     case 'branding': return branding.safeParse(fields);
     case 'workforce': return workforce.safeParse({ start: '08:00', end: '17:00', breakStart: '', ...fields, departments: items(form, 'departments'), positions: items(form, 'positions'),
       employmentTypes: items(form, 'employmentTypes'), days: form.getAll('days').map(Number) });
-    case 'policies': return policies.safeParse({ ...fields, graceMinutes: Number(fields.graceMinutes ?? 0), payFrequency: fields.payFrequency ?? 'SEMI_MONTHLY', dailyPayBasis: fields.dailyPayBasis ?? 'ACTUAL_PRESENT_DAYS',
+    case 'policies': {
+      const payroll = fields.payFrequency ? readPayrollDefaults(form) : null;
+      if (payroll && !payroll.success) return payroll;
+      return policies.safeParse({ ...fields, payrollCalendar: payroll?.data.calendar, compensationBasis: payroll?.data.basis, graceMinutes: Number(fields.graceMinutes ?? 0), payFrequency: fields.payFrequency ?? 'SEMI_MONTHLY', dailyPayBasis: fields.dailyPayBasis ?? 'ACTUAL_PRESENT_DAYS',
       requiredRecruitmentDocuments: form.getAll('requiredRecruitmentDocuments'),
       secondPayLagDays: fields.secondPayLagDays === undefined ? undefined : Number(fields.secondPayLagDays),
       payLagDays: fields.payLagDays === undefined ? undefined : Number(fields.payLagDays), cutoffDay: fields.cutoffDay === undefined ? undefined : Number(fields.cutoffDay),
@@ -109,5 +115,6 @@ export function parseSection(section: Section, form: FormData) {
       undertimeRate: fields.undertimeRate === undefined ? undefined : Number(fields.undertimeRate), deductAbsences: fields.deductAbsences === 'on',
       overtimeRate: fields.overtimeRate === undefined ? undefined : Number(fields.overtimeRate),
       paidLeave: items(form, 'paidLeave'), unpaidLeave: items(form, 'unpaidLeave'), careersEnabled: fields.careersEnabled === 'on' });
+    }
   }
 }

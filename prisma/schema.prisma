@@ -821,6 +821,7 @@ model Organization {
   jobPositions         String[] @default([])
   employmentTypes      String[] @default([])
   defaultPayFrequency  PayFrequency?
+  defaultCompensationBasis CompensationType?
   enabledServices      String[] @default([])
   requestedServices    String[] @default([])
   payrollCalendar      Json?

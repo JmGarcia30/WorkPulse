@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useState } from 'react';
+import { useActionState, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, CalendarDays, Calculator, Check, Clock3, Coins, FileText, ShieldCheck, UserRound } from 'lucide-react';
 import { saveEmployeePayrollConfigurationAction } from '@/features/payroll/actions';
@@ -37,6 +37,8 @@ export type PayrollAttendanceDay = {
 
 type Props = {
   employees: Employee[];
+  defaultBasis?: 'HOURLY' | 'DAILY' | 'MONTHLY';
+  modular?: boolean;
   periods: Period[];
   compensations: Compensation[];
   coverage: Coverage[];
@@ -71,14 +73,14 @@ function Heading({ icon: Icon, title, description, color = 'slate' }: {
   </div>;
 }
 
-function AmountField({ label, unit, name, value, onChange }: {
-  label: string; unit: string; name: string; value: string; onChange: (next: string) => void;
+function AmountField({ label, unit, name, value, onChange, required = true }: {
+  label: string; unit: string; name: string; value: string; onChange: (next: string) => void; required?: boolean;
 }) {
   return <label className="flex min-w-0 flex-col gap-1.5">
     <span className="text-xs font-semibold text-[#282934]">{label}</span>
     <span className="relative">
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-bold text-[#454551]">₱</span>
-      <input className={inputClass + ' pl-8'} name={name} type="number" min="0.01" max="9999999999.99" step="0.01" inputMode="decimal" required value={value} onChange={event => onChange(event.target.value)} placeholder="0.00" />
+      <input className={inputClass + ' pl-8'} name={name} type="number" min="0.01" max="9999999999.99" step="0.01" inputMode="decimal" required={required} value={value} onChange={event => onChange(event.target.value)} placeholder="0.00" />
     </span>
     <span className="text-[11px] text-[#6d7382]">{unit}</span>
   </label>;
@@ -98,16 +100,16 @@ function storedRate(value: string, displayUnit: TimeUnit, canonicalUnit: TimeUni
   const n = Number(value) * (displayUnit === canonicalUnit ? 1 : displayUnit === 'minute' ? 60 : 1 / 60);
   return Number.isFinite(n) ? n.toFixed(2) : '';
 }
-function TimeRateField({ label, name, value, onChange, unit, changeUnit, canonicalUnit }: {
+function TimeRateField({ label, name, value, onChange, unit, changeUnit, canonicalUnit, required = true }: {
   label: string; name: string; value: string; onChange: (next: string) => void;
-  unit: TimeUnit; changeUnit: (next: TimeUnit) => void; canonicalUnit: TimeUnit;
+  unit: TimeUnit; changeUnit: (next: TimeUnit) => void; canonicalUnit: TimeUnit; required?: boolean;
 }) {
   return <div className="min-w-0 space-y-1.5">
     <label htmlFor={name + '-display'} className="block text-xs font-semibold text-[#282934]">{label}</label>
     <div className="flex min-w-0 gap-1">
       <span className="relative min-w-0 flex-1">
         <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-semibold">₱</span>
-        <input id={name + '-display'} className={inputClass + ' pl-7'} type="number" min="0.0001" step="0.0001" inputMode="decimal" required value={value} onChange={event => onChange(event.target.value)} />
+        <input id={name + '-display'} className={inputClass + ' pl-7'} type="number" min="0.0001" step="0.0001" inputMode="decimal" required={required} value={value} onChange={event => onChange(event.target.value)} />
       </span>
       <select aria-label={label + ' unit'} value={unit} onChange={event => changeUnit(event.target.value as TimeUnit)} className="w-[89px] shrink-0 rounded-lg border border-[#dedde0] bg-white px-1 text-xs text-[#282934]">
         <option value="hour">/ hour</option><option value="minute">/ minute</option>
@@ -118,7 +120,7 @@ function TimeRateField({ label, name, value, onChange, unit, changeUnit, canonic
   </div>;
 }
 
-export function PayrollSimpleConfiguration({ employees, periods, compensations, coverage, initialEmployeeId, initialPeriodId, calculation, attendanceDays = [] }: Props) {
+export function PayrollSimpleConfiguration({ employees, periods, compensations, coverage, initialEmployeeId, initialPeriodId, calculation, attendanceDays = [], modular = false, defaultBasis = 'MONTHLY' }: Props) {
   const [state, action, pending] = useActionState(saveEmployeePayrollConfigurationAction, {});
   const router = useRouter();
   const pathname = usePathname();
@@ -130,6 +132,7 @@ export function PayrollSimpleConfiguration({ employees, periods, compensations, 
   const [end, setEnd] = useState(initialPeriod?.periodEnd ?? '');
   const [employeeId, setEmployeeId] = useState(initialEmployeeId && employees.some(e => e.id === initialEmployeeId) ? initialEmployeeId : employees[0]?.id ?? '');
   const period = useMemo(() => periods.find(p => p.periodStart === start && p.periodEnd === end), [periods, start, end]);
+  const [basis, setBasis] = useState<string>(defaultBasis);
   const [salary, setSalary] = useState('');
   const [overtime, setOvertime] = useState('');
   const [undertime, setUndertime] = useState('');
@@ -139,16 +142,25 @@ export function PayrollSimpleConfiguration({ employees, periods, compensations, 
   const [overtimeUnit, setOvertimeUnit] = useState<TimeUnit>('hour');
   const [undertimeUnit, setUndertimeUnit] = useState<TimeUnit>('hour');
   const [lateUnit, setLateUnit] = useState<TimeUnit>('minute');
-  useEffect(() => {
+  const periodKey = [initialPeriod?.id, initialPeriod?.periodStart, initialPeriod?.periodEnd].join(':');
+  const [previousPeriodKey, setPreviousPeriodKey] = useState(periodKey);
+  if (previousPeriodKey !== periodKey) {
+    setPreviousPeriodKey(periodKey);
     setStart(initialPeriod?.periodStart ?? '');
     setEnd(initialPeriod?.periodEnd ?? '');
-  }, [initialPeriod?.id, initialPeriod?.periodStart, initialPeriod?.periodEnd]);
+  }
   const active = useMemo(() => compensations
     .filter(c => c.employeeId === employeeId && c.status === 'ACTIVE' && c.effectiveFrom <= start && (!c.effectiveTo || c.effectiveTo >= end))
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0], [compensations, employeeId, start, end]);
   const employee = employees.find(e => e.id === employeeId);
   const verified = coverage.find(c => c.employeeId === employeeId && c.periodId === period?.id);
-  useEffect(() => {
+  const profileKey = JSON.stringify([employeeId, defaultBasis, active?.id, active?.compensationType, active?.baseRate,
+    active?.overtimePayPerHour, active?.undertimeDeductionPerHour, active?.lateDeductionPerMinute,
+    active?.absenceDeductionPerDay, active?.notifyOnPayslipReady]);
+  const [previousProfileKey, setPreviousProfileKey] = useState('');
+  if (previousProfileKey !== profileKey) {
+    setPreviousProfileKey(profileKey);
+    setBasis(active?.compensationType ?? defaultBasis);
     setSalary(active?.baseRate ?? '');
     setOvertime(active?.overtimePayPerHour ?? '');
     setUndertime(active?.undertimeDeductionPerHour ?? '');
@@ -158,7 +170,7 @@ export function PayrollSimpleConfiguration({ employees, periods, compensations, 
     setOvertimeUnit('hour');
     setUndertimeUnit('hour');
     setLateUnit('minute');
-  }, [active?.id, active?.baseRate, active?.overtimePayPerHour, active?.undertimeDeductionPerHour, active?.lateDeductionPerMinute, active?.absenceDeductionPerDay, active?.notifyOnPayslipReady, employeeId]);
+  }
 
   const deductions = [
     { label: 'SSS', checked: !!verified?.sss },
@@ -206,8 +218,15 @@ export function PayrollSimpleConfiguration({ employees, periods, compensations, 
 
         <div className="grid gap-3.5 md:grid-cols-2">
           <section className={card}>
-            <Heading icon={Coins} color="gold" title="Base Salary" description="Monthly salary of the selected employee." />
-            <AmountField label="Monthly Base Salary" unit="Full monthly salary before deductions" name="monthlyBaseSalary" value={salary} onChange={setSalary} />
+            <Heading icon={Coins} color="gold" title="Base compensation" description="The saved basis determines how basic pay is calculated." />
+            {modular && <label className="mb-3 grid gap-1 text-xs font-semibold">Compensation basis
+              <select className={inputClass} name="compensationType" value={basis} onChange={event => { setBasis(event.target.value); setSalary(''); }}>
+                <option value="HOURLY">Hourly</option><option value="DAILY">Daily</option><option value="MONTHLY">Monthly salary</option>
+              </select>
+            </label>}
+            <AmountField label={basis === 'HOURLY' ? 'Hourly rate' : basis === 'DAILY' ? 'Daily rate' : 'Monthly base salary'}
+              unit={basis === 'HOURLY' ? 'Per hour' : basis === 'DAILY' ? 'Per day' : 'Full monthly salary before deductions'}
+              name="monthlyBaseSalary" value={salary} onChange={setSalary} />
           </section>
           <section className={card}>
             <Heading icon={ShieldCheck} color="purple" title="PH Statutory Deductions" description="Government contributions are calculated automatically." />
@@ -220,16 +239,16 @@ export function PayrollSimpleConfiguration({ employees, periods, compensations, 
           </section>
         </div>
 
-        <section className={card}>
-          <Heading icon={Clock3} color="blue" title="Attendance Rules" description="Set the peso value of attendance adjustments. Actual attendance comes from WorkPulse." />
+        {basis === 'MONTHLY' ? <section className={card}>
+          <Heading icon={Clock3} color="blue" title="Attendance Rules" description={modular ? 'Leave all rates empty to use the organization policy.' : 'Set the peso value of attendance adjustments.'} />
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <TimeRateField label="Overtime Pay" name="overtimePayPerHour" value={overtime} onChange={setOvertime} unit={overtimeUnit} canonicalUnit="hour" changeUnit={next => { setOvertime(convertRate(overtime, overtimeUnit, next)); setOvertimeUnit(next); }} />
-            <TimeRateField label="Undertime Deduction" name="undertimeDeductionPerHour" value={undertime} onChange={setUndertime} unit={undertimeUnit} canonicalUnit="hour" changeUnit={next => { setUndertime(convertRate(undertime, undertimeUnit, next)); setUndertimeUnit(next); }} />
-            <TimeRateField label="Late Deduction" name="lateDeductionPerMinute" value={late} onChange={setLate} unit={lateUnit} canonicalUnit="minute" changeUnit={next => { setLate(convertRate(late, lateUnit, next)); setLateUnit(next); }} />
-            <AmountField label="Absence Deduction" unit="Per day" name="absenceDeductionPerDay" value={absence} onChange={setAbsence} />
+            <TimeRateField required={!modular} label="Overtime Pay" name="overtimePayPerHour" value={overtime} onChange={setOvertime} unit={overtimeUnit} canonicalUnit="hour" changeUnit={next => { setOvertime(convertRate(overtime, overtimeUnit, next)); setOvertimeUnit(next); }} />
+            <TimeRateField required={!modular} label="Undertime Deduction" name="undertimeDeductionPerHour" value={undertime} onChange={setUndertime} unit={undertimeUnit} canonicalUnit="hour" changeUnit={next => { setUndertime(convertRate(undertime, undertimeUnit, next)); setUndertimeUnit(next); }} />
+            <TimeRateField required={!modular} label="Late Deduction" name="lateDeductionPerMinute" value={late} onChange={setLate} unit={lateUnit} canonicalUnit="minute" changeUnit={next => { setLate(convertRate(late, lateUnit, next)); setLateUnit(next); }} />
+            <AmountField required={!modular} label="Absence Deduction" unit="Per day" name="absenceDeductionPerDay" value={absence} onChange={setAbsence} />
           </div>
           <p className="mt-3 text-[11px] text-[#6d7382]">Amounts must follow authorized salary and Philippine wage rules. The system validates entered rates; holiday/rest-day overtime needs separate review.</p>
-        </section>
+        </section> : <p className="text-sm">Attendance adjustments use your workspace payroll policy.</p>}
         <section className={card}>
           <Heading icon={Clock3} color="blue" title="Actual Attendance" description="Attendance recorded by WorkPulse for the selected employee and cutoff." />
           {isFocused && attendanceDays.length > 0 ? <div className="max-h-56 overflow-auto">

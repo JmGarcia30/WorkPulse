@@ -89,6 +89,7 @@ module.exports = async function test(db, context) {
   const workforce = { departments: ['Academics'], positions: ['Teacher'], employmentTypes: ['Full-time'],
     days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', breakStart: '12:00' };
   const policies = { graceMinutes: 10, payFrequency: 'SEMI_MONTHLY', dailyPayBasis: 'SCHEDULED_PAYABLE_DAYS',
+    payrollCalendar: { frequency: 'SEMI_MONTHLY', cutoff: 15, firstPayday: 25, secondPayday: 10 }, compensationBasis: 'HOURLY',
     paidLeave: ['Annual leave'], unpaidLeave: ['Personal leave'], careersEnabled: false, planTier: 'PRO' };
   for (const tier of ['BASIC', 'PRO']) await db.subscriptionPlan.upsert({ where: { tier },
     create: { tier, name: tier, description: 'Fixture plan', active: true }, update: { active: true } });
@@ -130,7 +131,7 @@ module.exports = async function test(db, context) {
   check(schedule.versions[0].lateGraceSeconds === 600 && schedule.versions[0].days.filter(day => day.isWorkday).length === 5, 'Attendance uses the submitted work schedule and grace period');
   check((await db.organizationBranding.findUniqueOrThrow({ where: { organizationId: org.id } })).primaryColor === branding.primaryColor &&
     (await db.leaveType.count({ where: { organizationId: org.id } })) === 2 &&
-    !await db.organizationSubscription.findUnique({ where: { organizationId: org.id } }) && org.enabledServices.includes('PAYROLL'),
+    !await db.organizationSubscription.findUnique({ where: { organizationId: org.id } }) && org.enabledServices.includes('PAYROLL') && org.defaultCompensationBasis === 'HOURLY',
   'Branding and leave are provisioned with manually approved services and no subscription');
   const second = input('real-estate');
   await register(db, second, proof);

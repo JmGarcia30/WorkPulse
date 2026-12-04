@@ -2,11 +2,12 @@
 
 import { hasWorkspaceService, serviceLabels, workspaceServices } from '@/lib/tenant/services';
 import Link from 'next/link';
+import { PayrollCalendarFields } from '@/components/payroll/PayrollCalendarFields';
 import { ItemList } from './item-list';
 import { startTransition, useActionState, useEffect, useState } from 'react';
 import { saveWorkspaceStep } from './actions';
 import { ApplicationSummary } from './summary';
-import { dailyPayBases, defaults, industries, payFrequencies, recruitmentDocuments, stepTitles, suggestions, timeZones, weekdays, workforceSizes, type Configuration } from './schema';
+import { dailyPayBases, defaults, industries, recruitmentDocuments, stepTitles, suggestions, timeZones, weekdays, workforceSizes, type Configuration } from './schema';
 import { readableForeground } from '@/features/organization-branding/schema';
 
 const inputClass = 'w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-950';
@@ -24,7 +25,6 @@ export function WorkspaceWizard({ step, draft, name, email, workspace, savedLogo
   const [removeLogo, setRemoveLogo] = useState(false);
   const [departments, setDepartments] = useState(draft.workforce?.departments.join('\n') ?? '');
   const [positions, setPositions] = useState(draft.workforce?.positions.join('\n') ?? '');
-  const [frequency, setFrequency] = useState(draft.policies?.payFrequency ?? 'SEMI_MONTHLY');
   const [employmentTypes, setEmploymentTypes] = useState(draft.workforce?.employmentTypes ?? []);
   const suggestion = draft.profile && suggestions[draft.profile.industry];
 
@@ -126,17 +126,11 @@ export function WorkspaceWizard({ step, draft, name, email, workspace, savedLogo
         {!['ATTENDANCE', 'PAYROLL', 'LEAVE', 'RECRUITMENT'].some(service => draft.services?.includes(service as keyof typeof serviceLabels)) && <p className="text-sm">Your selected services need no additional settings.</p>}
         <p className="sm:col-span-2 text-sm text-slate-600">Staff clock in and out on working days. Detailed payroll and statutory setup, RFID enrollment, and Gmail connection are available in the HR dashboard.</p>
         {has('ATTENDANCE') && field('graceMinutes', 'Late arrival grace period (minutes)', <input type="number" className={inputClass} name="graceMinutes" min={0} max={60} defaultValue={draft.policies?.graceMinutes ?? 0} required />)}
-        {has('PAYROLL') && <>{field('payFrequency', 'Default payroll frequency', <select className={inputClass} name="payFrequency" value={frequency} onChange={event => setFrequency(event.target.value as typeof frequency)}>
-          {Object.entries(payFrequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>)}
+        {has('PAYROLL') && <>
+        <PayrollCalendarFields calendar={draft.policies?.payrollCalendar} basis={draft.policies?.compensationBasis} className={inputClass} />
         {field('dailyPayBasis', 'Daily payroll basis', <select className={inputClass} name="dailyPayBasis" defaultValue={draft.policies?.dailyPayBasis ?? 'SCHEDULED_PAYABLE_DAYS'}>
           {Object.entries(dailyPayBases).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>)}
-        {field('payLagDays', frequency === 'SEMI_MONTHLY' ? 'Calendar days from first cutoff to payday' : 'Calendar days from cutoff to payday', <input className={inputClass} type="number" name="payLagDays" min={0} max={31} defaultValue={draft.policies?.payLagDays ?? 0} required />)}
-        {frequency === 'SEMI_MONTHLY' && field('secondPayLagDays', 'Calendar days from month-end to second payday', <input className={inputClass} type="number" name="secondPayLagDays" min={0} max={31} defaultValue={draft.policies?.secondPayLagDays ?? draft.policies?.payLagDays ?? 0} required />)}
-        {frequency === 'SEMI_MONTHLY' && field('cutoffDay', 'First cutoff day for semi-monthly payroll', <input className={inputClass} type="number" name="cutoffDay" min={1} max={27} defaultValue={draft.policies?.cutoffDay ?? 15} required />)}
-        {(frequency === 'WEEKLY' || frequency === 'BIWEEKLY') && <p className="text-sm">The calendar can be saved for this frequency. Verified statutory generation currently supports monthly and semi-monthly runs.</p>}
-        {(frequency === 'WEEKLY' || frequency === 'BIWEEKLY') && field('payrollAnchor', 'First coverage start for weekly or biweekly payroll', <input className={inputClass} type="date" name="payrollAnchor" defaultValue={draft.policies?.payrollAnchor} required />)}
         {field('lateRate', 'Late deduction per minute (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="lateRate" defaultValue={draft.policies?.lateRate ?? 0} />)}
         {field('undertimeRate', 'Undertime deduction per minute (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="undertimeRate" defaultValue={draft.policies?.undertimeRate ?? 0} />)}
         {field('overtimeRate', 'Approved standard overtime rate per hour (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="overtimeRate" defaultValue={draft.policies?.overtimeRate ?? 0} />)}

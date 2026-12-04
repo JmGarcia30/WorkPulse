@@ -1,4 +1,6 @@
-﻿import { notFound } from 'next/navigation';
+﻿import { TenantLink } from '@/components/ui/TenantLink';
+import { serviceLabels, workspaceServices } from '@/lib/tenant/services';
+import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db/prisma';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { effectiveSubscriptionStatus, hasFeature, paidFeatureLabels, type PaidFeature } from '@/features/subscriptions/domain';
@@ -10,6 +12,14 @@ export default async function OrganizationSubscriptionPage() {
   const actor = await requireBackOfficeContext();
   if (actor.role !== 'ORGANIZATION_ADMIN' && actor.role !== 'HR_ADMIN') notFound();
   const { subscription, plans, requests, events } = await readOrganizationSubscriptions(prisma, actor.organizationId);
+  const organization = await prisma.organization.findUniqueOrThrow({ where: { id: actor.organizationId }, select: { enabledServices: true } });
+  if (!subscription && organization.enabledServices.length) {
+    return <section className="wp-card space-y-3 p-5">
+      <h1 className="wp-page-title">Manually approved service access</h1>
+      <ul className="list-disc pl-5">{workspaceServices.filter(service => organization.enabledServices.includes(service)).map(service => <li key={service}>{serviceLabels[service]}</li>)}</ul>
+      <TenantLink className="underline" href="/dashboard/organization/services">Manage workspace services</TenantLink>
+    </section>;
+  }
   const pending = requests.some(request => request.status === 'PENDING');
   return <div className="mx-auto max-w-5xl space-y-6">
     <header><p className="wp-eyebrow">SaaS subscription</p><h1 className="wp-page-title mt-2">Your WorkPulse Plan</h1>

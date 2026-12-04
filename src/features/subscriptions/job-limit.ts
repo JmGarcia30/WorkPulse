@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Prisma } from '@prisma/client';
-import { activeJobLimit } from './domain';
+import { workspaceJobLimit } from './domain';
 
 export class ActiveJobLimitError extends Error {
   constructor() { super('Basic allows five simultaneously published job postings. Close an existing posting or request Pro before publishing another.'); this.name='ActiveJobLimitError'; }
@@ -15,6 +15,6 @@ export async function enforcePublishedJobIncrease(tx:Prisma.TransactionClient,or
     tx.organizationSubscription.findUnique({where:{organizationId}}),publishedJobCount(tx,organizationId), tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{enabledServices:true}}),
   ]);
   if (organization.enabledServices.length && !organization.enabledServices.includes('RECRUITMENT')) throw new Error('SERVICE_UNAVAILABLE');
-  const limit=activeJobLimit(subscription);
+  const limit=workspaceJobLimit(subscription, organization.enabledServices);
   if(limit!==null&&after>limit&&after>before)throw new ActiveJobLimitError();
 }

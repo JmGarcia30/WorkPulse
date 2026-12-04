@@ -1,7 +1,9 @@
 import { CompensationType, CompensationStatus, PayFrequency, PayrollPeriodStatus, Prisma, Role } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
-import { PayrollError } from './domain';
-import { lockPayrollEmployee, lockPayrollPeriod, payrollTransaction } from './transactions';
+import { PayrollError, parseCompensationType } from './domain';
+import { payrollCalendarSchema, validatePayrollCalendar } from './calendar';
+import { hasWorkspaceService } from '@/lib/tenant/services';
+import { lockPayrollEmployee, lockPayrollPeriod, payrollTransaction, type PayrollDb } from './transactions';
 import { validateEmployeeAttendanceRates, type EmployeeAttendanceRates } from './attendance-rates';
 
 export type SaveEmployeePayrollConfigurationInput = {
@@ -10,6 +12,7 @@ export type SaveEmployeePayrollConfigurationInput = {
   employeeId: string;
   payrollPeriodId: string;
   monthlyBaseSalary: string;
+  compensationType?: string;
   overtimePayPerHour: string;
   undertimeDeductionPerHour: string;
   lateDeductionPerMinute: string;
@@ -28,13 +31,13 @@ function parsePesos(value: string, label: string): Prisma.Decimal {
   return amount;
 }
 
-export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrollConfigurationInput) {
-  return payrollTransaction(prisma, async tx => {
+export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrollConfigurationInput, db: PayrollDb = prisma) {
+  return payrollTransaction(db, async tx => {
     const actor = await tx.user.findFirst({
       where: { id: input.actorUserId, organizationId: input.organizationId, role: { in: [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN] } },
-      select: { id: true },
+      select: { organization: { select: { enabledServices: true, payrollCalendar: true, defaultCompensationBasis: true } } },
     });
-    if (!actor) throw new PayrollError('FORBIDDEN', 'Only authorized HR administrators may save payroll configuration.');
+    if (!actor || !hasWorkspaceService(actor.organization.enabledServices, 'PAYROLL')) throw new PayrollError('FORBIDDEN', 'Only authorized HR administrators may save payroll configuration.');
 
     await lockPayrollPeriod(tx, input.organizationId, input.payrollPeriodId);
     await lockPayrollEmployee(tx, input.organizationId, input.employeeId);
@@ -50,22 +53,28 @@ export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrol
     }
     const start = period.periodStart;
     const end = period.periodEnd;
+    const modular = actor.organization.enabledServices.length > 0;
+    const calendar = actor.organization.payrollCalendar ? payrollCalendarSchema.parse(actor.organization.payrollCalendar) : null;
+    if (modular && !calendar) throw new PayrollError('SETUP_REQUIRED', 'Save the pay calendar in Workspace Services first.');
+    if (calendar) validatePayrollCalendar(calendar, start, end, period.payDate);
     const firstDay = start.getUTCDate() === 1;
     const lastOfMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
     const sameMonth = start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth();
-    const semi = sameMonth && ((firstDay && end.getUTCDate() === 15) || (start.getUTCDate() === 16 && end.getUTCDate() === lastOfMonth));
+    const cutoff = calendar?.cutoff ?? 15;
+    const semi = sameMonth && ((firstDay && end.getUTCDate() === cutoff) || (start.getUTCDate() === cutoff + 1 && end.getUTCDate() === lastOfMonth));
     const monthly = sameMonth && firstDay && end.getUTCDate() === lastOfMonth;
     if (!semi && !monthly) {
       throw new PayrollError('SETUP_REQUIRED', 'This simple configuration supports full monthly or standard 1–15 / 16–month-end cutoffs. Use the existing advanced workflow for other schedules.');
     }
-    const monthlySalary = parsePesos(input.monthlyBaseSalary, 'Monthly base salary');
-    const rates: EmployeeAttendanceRates = {
+    const frequency = semi ? PayFrequency.SEMI_MONTHLY : PayFrequency.MONTHLY;
+    const rateFields = [input.overtimePayPerHour, input.undertimeDeductionPerHour, input.lateDeductionPerMinute, input.absenceDeductionPerDay];
+    const hasIndividualRates = !modular || rateFields.some(value => value.trim());
+    const rates: EmployeeAttendanceRates | null = hasIndividualRates ? {
       overtimePayPerHour: parsePesos(input.overtimePayPerHour, 'Overtime pay per hour'),
       undertimeDeductionPerHour: parsePesos(input.undertimeDeductionPerHour, 'Undertime deduction per hour'),
       lateDeductionPerMinute: parsePesos(input.lateDeductionPerMinute, 'Late deduction per minute'),
       absenceDeductionPerDay: parsePesos(input.absenceDeductionPerDay, 'Absence deduction per day'),
-    };
-    validateEmployeeAttendanceRates(monthlySalary, rates);
+    } : null;
 
     const monthStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
     const monthEnd = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
@@ -78,23 +87,27 @@ export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrol
     });
     if (applicable.length > 1) throw new PayrollError('SETUP_REQUIRED', 'Multiple employee salary records cover this cutoff. Resolve the overlap before saving.');
     const current = applicable[0];
-    if (current && (current.compensationType !== CompensationType.MONTHLY || current.currency !== 'PHP' || current.payFrequency !== (semi ? PayFrequency.SEMI_MONTHLY : PayFrequency.MONTHLY))) {
+    const basis = modular ? parseCompensationType(input.compensationType || current?.compensationType || actor.organization.defaultCompensationBasis || 'MONTHLY') : CompensationType.MONTHLY;
+    const baseRate = parsePesos(input.monthlyBaseSalary, 'Base compensation');
+    if (rates) {
+      if (basis !== 'MONTHLY') throw new PayrollError('INVALID_RATE', 'Hourly and daily compensation use the organization attendance policy.');
+      validateEmployeeAttendanceRates(baseRate, rates);
+    }
+    if (current && ((!modular && current.compensationType !== CompensationType.MONTHLY) || current.currency !== 'PHP' || current.payFrequency !== frequency)) {
       throw new PayrollError('SETUP_REQUIRED', 'The employee has a different compensation arrangement. Use the existing verified compensation workflow for that arrangement.');
     }
     const data = {
-      baseRate: monthlySalary,
-      overtimePayPerHour: rates.overtimePayPerHour,
-      undertimeDeductionPerHour: rates.undertimeDeductionPerHour,
-      lateDeductionPerMinute: rates.lateDeductionPerMinute,
-      absenceDeductionPerDay: rates.absenceDeductionPerDay,
+      baseRate, compensationType: basis,
+      overtimePayPerHour: rates?.overtimePayPerHour ?? null,
+      undertimeDeductionPerHour: rates?.undertimeDeductionPerHour ?? null,
+      lateDeductionPerMinute: rates?.lateDeductionPerMinute ?? null,
+      absenceDeductionPerDay: rates?.absenceDeductionPerDay ?? null,
       notifyOnPayslipReady: input.notifyOnPayslipReady,
     };
     if (current) {
-      const same = current.baseRate.eq(monthlySalary)
-        && current.overtimePayPerHour?.eq(rates.overtimePayPerHour)
-        && current.undertimeDeductionPerHour?.eq(rates.undertimeDeductionPerHour)
-        && current.lateDeductionPerMinute?.eq(rates.lateDeductionPerMinute)
-        && current.absenceDeductionPerDay?.eq(rates.absenceDeductionPerDay)
+      const sameRates = (['overtimePayPerHour', 'undertimeDeductionPerHour', 'lateDeductionPerMinute', 'absenceDeductionPerDay'] as const)
+        .every(key => data[key] === null ? current[key] === null : current[key]?.eq(data[key]));
+      const same = current.baseRate.eq(baseRate) && current.compensationType === basis && sameRates
         && current.notifyOnPayslipReady === input.notifyOnPayslipReady;
       if (same) return { id: current.id, saved: false };
       const used = await tx.payrollEntry.findMany({
@@ -116,7 +129,7 @@ export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrol
       const created = await tx.employeeCompensation.create({
         data: {
           organizationId: input.organizationId, employeeId: employee.id,
-          compensationType: CompensationType.MONTHLY, currency: 'PHP',
+          currency: 'PHP',
           payFrequency: current.payFrequency, effectiveFrom: monthStart,
           effectiveTo: current.effectiveTo, status: CompensationStatus.ACTIVE, ...data,
         },
@@ -135,8 +148,8 @@ export async function saveEmployeePayrollConfiguration(input: SaveEmployeePayrol
     const created = await tx.employeeCompensation.create({
       data: {
         organizationId: input.organizationId, employeeId: employee.id,
-        compensationType: CompensationType.MONTHLY, currency: 'PHP',
-        payFrequency: semi ? PayFrequency.SEMI_MONTHLY : PayFrequency.MONTHLY,
+        currency: 'PHP',
+        payFrequency: frequency,
         effectiveFrom: monthStart, status: CompensationStatus.ACTIVE, ...data,
       },
     });

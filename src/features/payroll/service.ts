@@ -2,6 +2,7 @@ import { AbsenceDeductionRule, AttendanceDisposition, AttendanceStatus, Compensa
 import { prisma } from '@/lib/db/prisma';
 import { PayrollError, calculateMonthlyCompensationBase, inclusiveCalendarDays, parseCompensationType, parsePayFrequency, parsePayrollDate, validateCurrency } from './domain';
 import { calculateHourlyBasicPay } from './hourly';
+import { fixedPaydayForCoverage } from './calendar-rules';
 import { payrollCalendarSchema, validatePayrollCalendar } from './calendar';
 import { hasWorkspaceService } from '@/lib/tenant/services';
 import { readPayrollGenerationInputs } from './generation-inputs';
@@ -88,10 +89,14 @@ export async function createPayrollPeriod(input: CreatePayrollPeriodInput, db: P
   if (!name || name.length > 120) throw new PayrollError('INVALID_NAME', 'Period name is required and must be at most 120 characters.');
   const periodStart = parsePayrollDate(input.periodStart, 'Period start');
   const periodEnd = parsePayrollDate(input.periodEnd, 'Period end');
-  const payDate = parsePayrollDate(input.payDate, 'Pay date');
   if (periodEnd < periodStart) throw new PayrollError('INVALID_DATE_RANGE', 'Period end cannot be before period start.');
-  const organization = await db.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { payrollCalendar: true } });
-  if (organization.payrollCalendar) validatePayrollCalendar(payrollCalendarSchema.parse(organization.payrollCalendar), periodStart, periodEnd, payDate);
+  const organization = await db.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { payrollCalendar: true, enabledServices: true } });
+  if (organization.enabledServices.length && !organization.payrollCalendar) throw new PayrollError('SETUP_REQUIRED', 'Save the pay calendar in Workspace Services before creating a payroll period.');
+  const calendar = organization.payrollCalendar ? payrollCalendarSchema.parse(organization.payrollCalendar) : null;
+  const payDate = !input.payDate && calendar && 'firstPayday' in calendar
+    ? fixedPaydayForCoverage(calendar, periodStart, periodEnd)
+    : parsePayrollDate(input.payDate, 'Pay date');
+  if (calendar) validatePayrollCalendar(calendar, periodStart, periodEnd, payDate);
   if (payDate < periodStart) throw new PayrollError('INVALID_PAY_DATE', 'Pay date cannot be before the period starts.');
 
   const overlap = await db.payrollPeriod.findFirst({

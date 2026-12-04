@@ -84,7 +84,7 @@ export async function submitWorkspaceApplication(db: PrismaClient, token: string
   await updateDraft(db, token, async (tx, application) => {
     const data = configuration.parse(application.configuration);
     if (data.services?.includes('ATTENDANCE') && !data.workforce.days.length) throw new ApplicationError('Choose at least one working day in Workforce structure.');
-    if (data.services?.includes('PAYROLL') && ['WEEKLY', 'BIWEEKLY'].includes(data.policies.payFrequency) && !data.policies.payrollAnchor) throw new ApplicationError('Choose the first coverage start for weekly or biweekly payroll.');
+    if (data.services?.includes('PAYROLL') && (!data.policies.payrollCalendar || !data.policies.compensationBasis || data.policies.payrollCalendar.frequency !== data.policies.payFrequency)) throw new ApplicationError('Choose the supported pay frequency, paydays and default compensation basis in Service configuration.');
     if (!data.services) throw new ApplicationError('Select your services before submitting.');
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-slug:' + application.slug}, 0))::text`;
     const [organization, alias, pending] = await Promise.all([

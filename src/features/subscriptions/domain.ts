@@ -1,3 +1,4 @@
+import { hasWorkspaceService, type WorkspaceService } from '@/lib/tenant/services';
 import type { SubscriptionBillingInterval } from '@prisma/client';
 import { approvedPlans } from './approved-plans';
 
@@ -40,6 +41,23 @@ export function hasFeature(record: {
 } | null, feature: PaidFeature, now = new Date()) {
   return !!record && (record.legacyAccess || (isCurrentEntitlement(record, now) &&
     (record.planTier ? approvedPlans[record.planTier][feature] : record.plan[feature])));
+}
+
+const featureServices: Record<PaidFeature, WorkspaceService[]> = {
+  gmailIntegration: ['RECRUITMENT'],
+  aiResumeParsing: ['RECRUITMENT'],
+  advancedAnalytics: ['ANALYTICS', 'ATTENDANCE', 'LEAVE', 'PAYROLL', 'RECRUITMENT'],
+  customBranding: ['HR'],
+};
+
+export function workspaceHasFeature(record: Parameters<typeof hasFeature>[0], services: readonly string[], feature: PaidFeature) {
+  if (!featureServices[feature].every(service => hasWorkspaceService(services, service))) return false;
+  return record || !services.length ? hasFeature(record, feature) : true;
+}
+
+export function workspaceJobLimit(record: Parameters<typeof activeJobLimit>[0], services: readonly string[]) {
+  if (!hasWorkspaceService(services, 'RECRUITMENT')) return 0;
+  return !record && services.length ? null : activeJobLimit(record);
 }
 
 // Pending requests never participate in this decision. Existing over-limit jobs

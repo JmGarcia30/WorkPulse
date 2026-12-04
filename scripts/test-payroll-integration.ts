@@ -3,6 +3,10 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { createEmployeeCompensation, createPayrollPeriod, generatePayroll } from '../src/features/payroll/service';
 import { savePayrollStatutoryInput, savePayrollTaxOpening, type StatutoryPayrollInput } from '../src/features/payroll/statutory-inputs';
 import { assessPayrollPeriod, finalizePayrollPeriod, movePayrollPeriodToReview } from '../src/features/payroll/review';
+import { saveEmployeePayrollConfiguration } from '../src/features/payroll/employee-configuration';
+import { initializeApprovedPayroll } from '../src/features/organization-onboarding/payroll-setup';
+import { fixedPayrollCalendarSchema, readPayrollDefaults } from '../src/features/payroll/calendar-rules';
+import { workspaceHasFeature, workspaceJobLimit } from '../src/features/subscriptions/domain';
 import { validatePayrollCalendar } from '../src/features/payroll/calendar';
 import { createPayrollPolicy } from '../src/features/payroll/policy';
 import { calculateMonthlyCompensationBase } from '../src/features/payroll/domain';
@@ -61,12 +65,22 @@ const snap = (value: Prisma.JsonValue | null) => value as unknown as { statutory
 async function hourlyCase(db: Db) {
   const scope = await organization(db);
   await db.organization.update({ where: { id: scope.organizationId }, data: {
-    enabledServices: ['HR', 'ATTENDANCE', 'PAYROLL'],
-    payrollCalendar: { frequency: 'MONTHLY', cutoff: 15, lag: 3, anchor: null },
+    enabledServices: ['HR', 'ATTENDANCE'],
   } });
-  const person = await employee(db, scope, 'MONTHLY', '35000', '200');
+  const calendar = fixedPayrollCalendarSchema.parse({ frequency: 'MONTHLY', cutoff: 15, firstPayday: 3 });
+  check(!(await initializeApprovedPayroll(db, scope.organizationId, calendar, 'HOURLY')).count, 'unapproved payroll setup is blocked');
+  await db.organization.update({ where: { id: scope.organizationId }, data: { enabledServices: ['HR', 'ATTENDANCE', 'PAYROLL'] } });
+  await rejects(() => period(db, scope), 'SETUP_REQUIRED');
+  check((await initializeApprovedPayroll(db, scope.organizationId, calendar, 'HOURLY')).count === 1, 'newly approved payroll can finish calendar and default basis setup');
+  check(!(await initializeApprovedPayroll(db, scope.organizationId, calendar, 'DAILY')).count, 'initial setup cannot overwrite an existing payroll calendar');
+  const person = await employee(db, scope);
+  await db.employeeCompensation.delete({ where: { id: person.compensation.id } });
   await rejects(() => period(db, scope), 'INVALID_PAY_DATE');
-  const run = await period(db, scope, '2026-09-01', '2026-09-30', '2026-10-03');
+  const run = await period(db, scope, '2026-09-01', '2026-09-30', '');
+  check(run.payDate.toISOString().slice(0, 10) === '2026-10-03', 'payday is derived from the saved calendar when creating a payroll period');
+  const configuration = { ...scope, employeeId: person.id, payrollPeriodId: run.id, monthlyBaseSalary: '200', overtimePayPerHour: '', undertimeDeductionPerHour: '', lateDeductionPerMinute: '', absenceDeductionPerDay: '', notifyOnPayslipReady: false };
+  const saved = await saveEmployeePayrollConfiguration(configuration, db);
+  check((await db.employeeCompensation.findUniqueOrThrow({ where: { id: saved.id } })).compensationType === 'HOURLY', 'employee compensation inherits the persisted hourly default');
   await setup(db, scope, person, run.id);
   await db.organizationPayrollPolicy.create({ data: {
     organizationId: scope.organizationId, effectiveFrom: date('2026-01-01'), version: 1,
@@ -96,6 +110,21 @@ async function hourlyCase(db: Db) {
   const finalized = await db.payrollEntry.findUniqueOrThrow({ where: { id: entry.id } });
   const snapshot = finalized.calculationSnapshot as Prisma.JsonObject;
   check(finalized.status === 'FINALIZED' && (snapshot.calculation as Prisma.JsonObject).payableSeconds === 810000, 'finalized hourly snapshot retains the payable hours for payslips');
+  const future = await period(db, scope, '2026-10-01', '2026-10-31', '');
+  const override = await saveEmployeePayrollConfiguration({ ...configuration, payrollPeriodId: future.id, compensationType: 'DAILY', monthlyBaseSalary: '1500' }, db);
+  check((await db.employeeCompensation.findUniqueOrThrow({ where: { id: override.id } })).compensationType === 'DAILY', 'an authorized employee override changes future compensation');
+  await db.dailyAttendanceRecord.createMany({ data: Array.from({ length: 31 }, (_, index) => ({
+    organizationId: scope.organizationId, employeeId: person.id, employmentRecordId: person.employment.id,
+    attendanceDate: new Date(Date.UTC(2026, 9, index + 1)), timeZoneSnapshot: 'UTC',
+    attendanceStatus: index < 20 ? 'PRESENT' : 'REST_DAY', lastCalculatedAt: date('2026-10-31'),
+  })) });
+  await savePayrollStatutoryInput({ ...scope, employeeId: person.id, payrollPeriodId: future.id, payload: payload('30000'), evidenceReference: 'Reviewed daily compensation bases' }, db);
+  const daily = await generatePayroll({ ...scope, payrollPeriodId: future.id }, db);
+  check(daily.createdCount === 1, 'daily override generates with verified statutory inputs: ' + daily.setupErrors.map(item => item.message).join(' '));
+  const dailyEntry = await db.payrollEntry.findFirstOrThrow({ where: { payrollPeriodId: future.id } });
+  check(dailyEntry.baseAmount.eq('30000'), 'daily payroll applies the override rate to the 20 payable days');
+  const unchanged = await db.payrollEntry.findUniqueOrThrow({ where: { id: entry.id } });
+  check(JSON.stringify(unchanged.calculationSnapshot) === JSON.stringify(finalized.calculationSnapshot), 'employee basis override leaves finalized hourly payroll unchanged');
 }
 
 async function rollbackCases(db: Db) {
@@ -103,6 +132,31 @@ async function rollbackCases(db: Db) {
   validatePayrollCalendar(calendar, date('2028-02-01'), date('2028-02-14'), date('2028-02-16'));
   validatePayrollCalendar(calendar, date('2028-02-15'), date('2028-02-29'), date('2028-03-05'));
   check(true, 'custom first cutoff and separate month-end payday resolve across leap February');
+  const fixed = fixedPayrollCalendarSchema.parse({ frequency: 'SEMI_MONTHLY', cutoff: 15, firstPayday: 25, secondPayday: 10 });
+  validatePayrollCalendar(fixed, date('2028-02-01'), date('2028-02-15'), date('2028-02-25'));
+  validatePayrollCalendar(fixed, date('2028-02-16'), date('2028-02-29'), date('2028-03-10'));
+  const monthEnd = fixedPayrollCalendarSchema.parse({ frequency: 'SEMI_MONTHLY', cutoff: 15, firstPayday: 15, secondPayday: 'MONTH_END' });
+  validatePayrollCalendar(monthEnd, date('2027-02-16'), date('2027-02-28'), date('2027-02-28'));
+  validatePayrollCalendar(monthEnd, date('2028-02-16'), date('2028-02-29'), date('2028-02-29'));
+  validatePayrollCalendar(monthEnd, date('2028-04-16'), date('2028-04-30'), date('2028-04-30'));
+  check(!fixedPayrollCalendarSchema.safeParse({ ...fixed, firstPayday: 25, secondPayday: 25 }).success, 'paydays cannot overlap or move out of coverage order');
+  const form = new FormData();
+  form.set('payFrequency', 'WEEKLY');
+  form.set('compensationBasis', 'HOURLY');
+  form.set('firstPayday', '10');
+  check(!readPayrollDefaults(form).success, 'new setup rejects unsupported frequencies on the server');
+  const plan = { planTier: 'BASIC' as const, status: 'ACTIVE', startsAt: null, endsAt: null, legacyAccess: false,
+    plan: { aiResumeParsing: false, advancedAnalytics: false, gmailIntegration: true, customBranding: false } };
+  const manual = ['HR', 'RECRUITMENT', 'ATTENDANCE', 'LEAVE', 'PAYROLL', 'ANALYTICS'];
+  check(workspaceHasFeature(null, manual, 'gmailIntegration') && workspaceHasFeature(null, manual, 'aiResumeParsing')
+    && workspaceHasFeature(null, manual, 'advancedAnalytics') && workspaceHasFeature(null, manual, 'customBranding')
+    && workspaceJobLimit(null, manual) === null, 'manual service approvals unlock intended features without a subscription');
+  check(!workspaceHasFeature(null, ['HR'], 'gmailIntegration') && !workspaceHasFeature(null, ['HR'], 'aiResumeParsing')
+    && !workspaceHasFeature(null, ['HR', 'ANALYTICS'], 'advancedAnalytics') && workspaceJobLimit(null, ['HR']) === 0,
+    'disabled services and analytics source services stay protected');
+  check(workspaceHasFeature(plan, [], 'gmailIntegration') && !workspaceHasFeature(plan, [], 'aiResumeParsing')
+    && !workspaceHasFeature(plan, manual, 'customBranding') && workspaceJobLimit(plan, manual) === 5,
+    'existing subscription entitlements and recruitment limits remain in force');
   await hourlyCase(db);
   const scope = await organization(db), other = await organization(db);
   const a = await employee(db, scope), b = await employee(db, scope), c = await employee(db, other);

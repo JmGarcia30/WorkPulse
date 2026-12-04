@@ -1,5 +1,6 @@
 'use client';
 
+import { fixedPaydayForCoverage, type FixedPayrollCalendar } from '@/features/payroll/calendar-rules';
 import { useActionState, useRef, useState, type FormEvent } from 'react';
 import type { PayrollStatutorySetupRow } from '@/features/payroll/setup-queries';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
@@ -51,10 +52,10 @@ export function StatusMessage({ state }: { state: PayrollActionState }) {
   return <p role={state.error ? 'alert' : 'status'} className={`rounded-xl px-3 py-2 text-xs ${state.error ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{state.error ?? state.success}</p>;
 }
 
-export function CompensationForm({ employees, profiles = [] }: { profiles?: PayrollStatutorySetupRow[]; employees: Array<{ id: string; employeeNumber: string; firstName: string; lastName: string }> }) {
+export function CompensationForm({ employees, profiles = [], defaultBasis = 'MONTHLY', frequency }: { defaultBasis?: 'MONTHLY' | 'DAILY' | 'HOURLY'; frequency?: string; profiles?: PayrollStatutorySetupRow[]; employees: Array<{ id: string; employeeNumber: string; firstName: string; lastName: string }> }) {
   const [state, action, pending] = useActionState(createCompensationAction, initialState);
   const [employeeId, setEmployeeId] = useState('');
-  const [payType, setPayType] = useState('MONTHLY');
+  const [payType, setPayType] = useState<string>(defaultBasis);
   const profile = profiles.find(row => row.id === employeeId);
   const verified = profile?.input ?? profile?.reusable?.payload;
   return <form action={action} className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-3">
@@ -62,7 +63,7 @@ export function CompensationForm({ employees, profiles = [] }: { profiles?: Payr
     <label className="grid gap-1 text-xs font-semibold">Employee<select name="employeeId" value={employeeId} onChange={event => setEmployeeId(event.target.value)} required className="rounded-xl border bg-white px-3 py-2.5 font-normal"><option value="">Select an employee</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.employeeNumber} — {employee.firstName} {employee.lastName}</option>)}</select></label>
     <label className="grid gap-1 text-xs font-semibold">Compensation type<select name="compensationType" value={payType} onChange={event => setPayType(event.target.value)} className="rounded-xl border bg-white px-3 py-2.5 font-normal"><option value="MONTHLY">Monthly</option><option value="DAILY">Daily</option><option value="HOURLY">Hourly</option></select></label>
     <label className="grid gap-1 text-xs font-semibold">{payType === 'MONTHLY' ? 'Full monthly salary (PHP, before deductions)' : payType === 'HOURLY' ? 'Hourly rate (PHP)' : 'Daily rate (PHP)'}<input name="baseRate" type="number" min="0.01" step="0.01" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
-    <label className="grid gap-1 text-xs font-semibold">Pay frequency<select name="payFrequency" className="rounded-xl border bg-white px-3 py-2.5 font-normal"><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="BIWEEKLY">Biweekly</option><option value="WEEKLY">Weekly</option><option value="ANNUAL">Annual</option></select></label>
+    <label className="grid gap-1 text-xs font-semibold">Pay frequency{frequency ? <><input type="hidden" name="payFrequency" value={frequency} /><span>{frequency === 'SEMI_MONTHLY' ? 'Twice a month' : frequency.toLowerCase()}</span></> : <select name="payFrequency" className="rounded-xl border bg-white px-3 py-2.5 font-normal"><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="BIWEEKLY">Biweekly</option><option value="WEEKLY">Weekly</option><option value="ANNUAL">Annual</option></select>}</label>
     <input type="hidden" name="currency" value="PHP" />
     <label className="grid gap-1 text-xs font-semibold">Effective date<input name="effectiveFrom" type="date" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
     <div className="space-y-2 rounded-xl border bg-white p-3 text-xs md:col-span-2 xl:col-span-3">
@@ -75,26 +76,29 @@ export function CompensationForm({ employees, profiles = [] }: { profiles?: Payr
   </form>;
 }
 
-export function PayrollPeriodForm() {
+export function PayrollPeriodForm({ calendar }: { calendar?: FixedPayrollCalendar }) {
   const [state, action, pending] = useActionState(createPayrollPeriodAction, initialState);
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const payment = calendar && start && end ? fixedPaydayForCoverage(calendar, new Date(start), new Date(end)).toISOString().slice(0, 10) : null;
   return <form action={action} className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-4">
     <div className="md:col-span-2 xl:col-span-4"><StatusMessage state={state} /></div>
     <label className="grid gap-1 text-xs font-semibold">Period name<input name="name" required maxLength={120} placeholder="September 2026" className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
-    <label className="grid gap-1 text-xs font-semibold">Period start<input name="periodStart" type="date" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
-    <label className="grid gap-1 text-xs font-semibold">Period end<input name="periodEnd" type="date" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
-    <label className="grid gap-1 text-xs font-semibold">Pay date<input name="payDate" type="date" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
+    <label className="grid gap-1 text-xs font-semibold">Coverage start<input name="periodStart" type="date" required value={start} onChange={event => setStart(event.target.value)} className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
+    <label className="grid gap-1 text-xs font-semibold">Coverage end (cutoff)<input name="periodEnd" type="date" required value={end} onChange={event => setEnd(event.target.value)} className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>
+    {calendar ? <p className="grid gap-1 self-center text-xs font-semibold">Payment date<br /><output>{payment ?? 'Choose coverage dates'}</output></p> : <label className="grid gap-1 text-xs font-semibold">Payment date<input name="payDate" type="date" required className="rounded-xl border bg-white px-3 py-2.5 font-normal" /></label>}
     <button disabled={pending} className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white md:col-span-2 xl:col-span-4">{pending ? 'Saving…' : 'Create Payroll Period'}</button>
   </form>;
 }
 
 export function PayrollGenerationForm({ periods, selectedPeriodId, employeeId, disabled = false }: { periods: Array<{ id: string; name: string }>; selectedPeriodId?: string; employeeId?: string; disabled?: boolean }) {
   const [state, action, pending] = useActionState(generatePayrollAction, initialState);
-  const confirmation = usePayrollFormConfirmation();
+  const { formRef, handleSubmit, isOpen, close, confirm } = usePayrollFormConfirmation();
   const [periodId, setPeriodId] = useState(selectedPeriodId ?? '');
   const selectedPeriod = periods.find(period => period.id === periodId);
 
   return <>
-    <form ref={confirmation.formRef} action={action} aria-busy={pending} onSubmit={confirmation.handleSubmit} className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 md:grid-cols-[minmax(0,1fr)_auto]">
+    <form ref={formRef} action={action} aria-busy={pending} onSubmit={handleSubmit} className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 md:grid-cols-[minmax(0,1fr)_auto]">
       <input type="hidden" name="employeeId" value={employeeId ?? ''} />
       <div className="md:col-span-2">{pending ? <p role="status" className="text-xs text-slate-600">Payroll generation is in progress. Keep this page open until the result appears.</p> : <StatusMessage state={state} />}</div>
       {!pending && state.setupErrors?.length ? <div role="alert" className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
@@ -105,9 +109,9 @@ export function PayrollGenerationForm({ periods, selectedPeriodId, employeeId, d
       <button disabled={pending || periods.length === 0 || disabled} className="self-end rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">{pending ? 'Generating…' : employeeId ? 'Calculate Selected Employee' : 'Generate Payroll'}</button>
     </form>
     <ConfirmationDialog
-      isOpen={confirmation.isOpen}
-      onClose={confirmation.close}
-      onConfirm={confirmation.confirm}
+      isOpen={isOpen}
+      onClose={close}
+      onConfirm={confirm}
       busy={pending}
       title={employeeId ? 'Calculate employee payroll?' : 'Generate payroll?'}
       description="WorkPulse will calculate the selected cutoff using saved compensation, recorded attendance, approved leave, and verified statutory setup."
@@ -125,14 +129,14 @@ export function PayrollGenerationForm({ periods, selectedPeriodId, employeeId, d
 export function PayrollReviewControls({ periodId, periodLabel, status, canFinalize, hasEntries = false }: { periodId: string; periodLabel: string; status: string; canFinalize: boolean; hasEntries?: boolean }) {
   const [reviewState, reviewAction, reviewPending] = useActionState(movePayrollToReviewAction, initialState);
   const [finalizeState, finalizeAction, finalizePending] = useActionState(finalizePayrollAction, initialState);
-  const reviewConfirmation = usePayrollFormConfirmation();
-  const finalizeConfirmation = usePayrollFormConfirmation();
+  const { formRef: reviewFormRef, handleSubmit: reviewHandleSubmit, isOpen: reviewIsOpen, close: reviewClose, confirm: reviewConfirm } = usePayrollFormConfirmation();
+  const { formRef: finalizeFormRef, handleSubmit: finalizeHandleSubmit, isOpen: finalizeIsOpen, close: finalizeClose, confirm: finalizeConfirm } = usePayrollFormConfirmation();
   if (status === 'FINALIZED') return null;
 
   return <>
     <div className="mt-4 grid gap-3 lg:grid-cols-2">
       {status === 'DRAFT' ? (
-        <form ref={reviewConfirmation.formRef} action={reviewAction} aria-busy={reviewPending} onSubmit={reviewConfirmation.handleSubmit} className="rounded-2xl border bg-slate-50 p-4">
+        <form ref={reviewFormRef} action={reviewAction} aria-busy={reviewPending} onSubmit={reviewHandleSubmit} className="rounded-2xl border bg-slate-50 p-4">
           <StatusMessage state={reviewState} />
           <input type="hidden" name="payrollPeriodId" value={periodId} />
           <p className="mb-3 text-xs text-slate-600">Generate employee entries, then review deductions. Finalization publishes payslips to each employee in ESS / My Payroll.</p>
@@ -140,7 +144,7 @@ export function PayrollReviewControls({ periodId, periodLabel, status, canFinali
         </form>
       ) : null}
       {status === 'REVIEW' ? (
-        <form ref={finalizeConfirmation.formRef} action={finalizeAction} aria-busy={finalizePending} onSubmit={finalizeConfirmation.handleSubmit} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <form ref={finalizeFormRef} action={finalizeAction} aria-busy={finalizePending} onSubmit={finalizeHandleSubmit} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <StatusMessage state={finalizeState} />
           <input type="hidden" name="payrollPeriodId" value={periodId} />
           <p className="text-sm font-bold">Finalize {periodLabel} payroll?</p>
@@ -153,9 +157,9 @@ export function PayrollReviewControls({ periodId, periodLabel, status, canFinali
     </div>
 
     <ConfirmationDialog
-      isOpen={reviewConfirmation.isOpen}
-      onClose={reviewConfirmation.close}
-      onConfirm={reviewConfirmation.confirm}
+      isOpen={reviewIsOpen}
+      onClose={reviewClose}
+      onConfirm={reviewConfirm}
       busy={reviewPending}
       title="Move payroll to review?"
       description="The generated entries will move into HR review so you can verify every employee's earnings and deductions before finalization."
@@ -165,9 +169,9 @@ export function PayrollReviewControls({ periodId, periodLabel, status, canFinali
       confirmVariant="primary"
     />
     <ConfirmationDialog
-      isOpen={finalizeConfirmation.isOpen}
-      onClose={finalizeConfirmation.close}
-      onConfirm={finalizeConfirmation.confirm}
+      isOpen={finalizeIsOpen}
+      onClose={finalizeClose}
+      onConfirm={finalizeConfirm}
       busy={finalizePending}
       title="Finalize payroll?"
       description="Finalization locks the official payroll entries and makes the employee payslips available in ESS / My Payroll."

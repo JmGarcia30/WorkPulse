@@ -1,3 +1,4 @@
+import { fixedPayrollCalendarSchema } from '@/features/payroll/calendar-rules';
 import { TenantLink } from '@/components/ui/TenantLink';
 import { CalendarDays, Calculator, ChevronRight, Clock3, FileText, Gift, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 import { notFound } from 'next/navigation';
@@ -25,9 +26,18 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const user = await requireBackOfficeContext();
   if (!canViewPayroll(user)) notFound();
   const params = await searchParams;
-  const data = await getPayrollDashboardData(user.organizationId, params.period);
+  const [data, organization] = await Promise.all([
+    getPayrollDashboardData(user.organizationId, params.period),
+    prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { enabledServices: true, defaultCompensationBasis: true, payrollCalendar: true, defaultPayFrequency: true } }),
+  ]);
   const { employees, compensations, periods, selectedPeriod: period, review, policies, currentPolicy, leaveTypes } = data.foundation;
   const manage = canManagePayroll(user);
+  if (manage && organization.enabledServices.length && !organization.payrollCalendar) return <section className="wp-card space-y-3 p-5">
+    <h1 className="wp-page-title">Set up payroll</h1>
+    <p>Save your pay calendar and default compensation basis before creating your first payroll period.</p>
+    <TenantLink href="/dashboard/organization/services" className="underline">Open Workspace Services</TenantLink>
+  </section>;
+  const calendar = fixedPayrollCalendarSchema.safeParse(organization.payrollCalendar).data;
   const editable = manage && period && period.status !== 'FINALIZED';
   const scope = { organizationId: user.organizationId, actorUserId: user.userId, payrollPeriodId: period?.id ?? '' };
   const readiness = editable ? await getPayrollReadiness(scope) : null;
@@ -61,7 +71,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   if (settings) {
     if (!manage) notFound();
     if (params.tab === 'advanced') {
-      return <div className="space-y-5"><header><h1 className="text-2xl font-bold">Advanced Payroll Setup</h1><p className="mt-2 text-sm text-slate-600">Use only for statutory exceptions and historical verification. These controls are not part of the simple payroll configuration screen.</p><TenantLink className="mt-3 inline-block underline" href={`/dashboard/payroll/settings?period=${period?.id ?? ''}&employee=${params.employee ?? ''}`}>Back to Payroll Configuration</TenantLink></header><PayrollConfigurationTab employees={params.employee ? employees.filter(row => row.id === params.employee) : employees} compensations={params.employee ? configurationCompensations.filter(row => row.employeeId === params.employee) : configurationCompensations} policies={configurationPolicies} currentPolicy={configurationPolicies.find(row => row.id === currentPolicy?.id) ?? null} leaveTypes={leaveTypes} statutorySetup={setupRows} selectedPeriod={period} /></div>;
+      return <div className="space-y-5"><header><h1 className="text-2xl font-bold">Advanced Payroll Setup</h1><p className="mt-2 text-sm text-slate-600">Use only for statutory exceptions and historical verification. These controls are not part of the simple payroll configuration screen.</p><TenantLink className="mt-3 inline-block underline" href={`/dashboard/payroll/settings?period=${period?.id ?? ''}&employee=${params.employee ?? ''}`}>Back to Payroll Configuration</TenantLink></header><PayrollConfigurationTab defaultBasis={organization.defaultCompensationBasis ?? undefined} frequency={organization.enabledServices.length ? organization.defaultPayFrequency ?? undefined : undefined} employees={params.employee ? employees.filter(row => row.id === params.employee) : employees} compensations={params.employee ? configurationCompensations.filter(row => row.employeeId === params.employee) : configurationCompensations} policies={configurationPolicies} currentPolicy={configurationPolicies.find(row => row.id === currentPolicy?.id) ?? null} leaveTypes={leaveTypes} statutorySetup={setupRows} selectedPeriod={period} /></div>;
     }
     const simpleCompensations = compensations.map(record => ({
       id: record.id,
@@ -118,6 +128,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     } : null;
     return <div className="space-y-4 bg-[#FAF8F6] text-[#282934]">
       <PayrollSimpleConfiguration
+        modular={organization.enabledServices.length > 0} defaultBasis={organization.defaultCompensationBasis ?? undefined}
         employees={employees} periods={simplePeriods} compensations={simpleCompensations} coverage={coverage}
         initialEmployeeId={focusedEmployee?.id} initialPeriodId={period?.id} calculation={calculation}
         attendanceDays={recordedDays.map(day => ({
@@ -170,7 +181,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <details className="rounded-2xl border border-[#e6e5e4] bg-white p-4">
         <summary className="cursor-pointer text-xs font-semibold text-[#282934]">Create a new payroll cutoff (only when dates are not yet available)</summary>
         <p className="mt-3 text-xs text-[#656574]">Define the start, end and pay date. Future cutoffs can reuse saved employee payroll configuration.</p>
-        <PayrollPeriodForm />
+        <PayrollPeriodForm calendar={calendar} />
       </details>
     </div>;
   }
@@ -223,7 +234,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     {manage && <details className="rounded-xl border border-[#e8e7e6] bg-white p-4">
       <summary className="cursor-pointer text-xs font-semibold">Create a new payroll cutoff (start, end and pay date)</summary>
       <p className="mt-2 text-xs text-[#636471]">Use approved cutoff dates; generated entries retain their original period.</p>
-      <PayrollPeriodForm />
+      <PayrollPeriodForm calendar={calendar} />
     </details>}
 
     {period && manage && <section className="space-y-4 rounded-2xl border border-[#e8e7e6] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="payroll-period-workflow">
@@ -347,7 +358,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     <section className={card} aria-labelledby="payroll-period"><h2 id="payroll-period" className="font-semibold">1. Generate Payroll</h2>
       <form method="get" className="flex flex-wrap items-end gap-3"><label className="grid flex-1 gap-1 text-xs font-semibold">Payroll period<select name="period" defaultValue={period?.id ?? ''} className="min-w-0 rounded-lg border px-3 py-2 text-sm">{!periods.length && <option value="">No periods yet</option>}{periods.map(row => <option key={row.id} value={row.id}>{row.name} · {row.status}</option>)}</select></label><button className="wp-button-secondary">Select period</button></form>
       {period && <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Start date', formatPayrollDate(period.periodStart)], ['End date', formatPayrollDate(period.periodEnd)], ['Scheduled pay date', formatPayrollDate(period.payDate)], ['Status', period.status]].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}</dl>}
-      {manage && <details><summary className="cursor-pointer text-sm font-semibold">Create a payroll period</summary><p className="mt-2 text-xs text-slate-600">Use your configured pay frequency and cutoff dates. Semi-monthly periods use 1–15 or 16–month-end.</p><PayrollPeriodForm /></details>}
+      {manage && <details><summary className="cursor-pointer text-sm font-semibold">Create a payroll period</summary><p className="mt-2 text-xs text-slate-600">Use the coverage and cutoff dates in your workspace calendar.</p><PayrollPeriodForm calendar={calendar} /></details>}
     </section>
     <section className={card} aria-labelledby="payroll-generate"><h2 id="payroll-generate" className="font-semibold">Employee setup and optional earnings</h2>
       {editable ? <>

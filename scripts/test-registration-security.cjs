@@ -81,7 +81,7 @@ module.exports = async function testRegistrationSecurity(db) {
       services: ['HR', 'ATTENDANCE', 'PAYROLL', 'LEAVE'],
       branding: { primaryColor: '#17324D', accentColor: '#167D77' },
       workforce: { departments: ['School Operations'], positions: ['Coordinator'], employmentTypes: ['Full-time'], days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', breakStart: '12:00' },
-      policies: { graceMinutes: 10, payFrequency: 'SEMI_MONTHLY', dailyPayBasis: 'SCHEDULED_PAYABLE_DAYS', paidLeave: [], unpaidLeave: [], careersEnabled: false, planTier: 'BASIC' },
+      policies: { payrollCalendar: { frequency: 'SEMI_MONTHLY', cutoff: 15, firstPayday: 25, secondPayday: 10 }, compensationBasis: 'MONTHLY', graceMinutes: 10, payFrequency: 'SEMI_MONTHLY', dailyPayBasis: 'SCHEDULED_PAYABLE_DAYS', paidLeave: [], unpaidLeave: [], careersEnabled: false, planTier: 'BASIC' },
     };
     await saveApplicationSection(db, session, 'profile', data.profile);
     await saveApplicationSection(db, session, 'services', data.services);

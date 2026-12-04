@@ -1,9 +1,11 @@
 'use server';
 
+import { initializeApprovedPayroll } from './payroll-setup';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { requirePlatformAdministrator } from '@/features/platform-admin/session';
+import { readPayrollDefaults } from '@/features/payroll/calendar-rules';
 import { serviceSelection } from './schema';
 
 export async function requestServiceAccess(form: FormData) {
@@ -37,4 +39,18 @@ export async function reviewServiceAccess(form: FormData) {
   });
   revalidatePath('/platform/organizations/' + id);
   revalidatePath('/dashboard/organization/services');
+}
+export type PayrollSetupState = { error?: string };
+
+export async function saveInitialPayrollSetup(_state: PayrollSetupState, form: FormData): Promise<PayrollSetupState> {
+  const session = await requireBackOfficeContext();
+  if (!['ORGANIZATION_ADMIN', 'HR_ADMIN'].includes(session.role)) return { error: 'Only HR administrators may configure payroll.' };
+  const parsed = readPayrollDefaults(form);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check your payroll settings.' };
+  const { calendar, basis } = parsed.data;
+  const changed = await initializeApprovedPayroll(prisma, session.organizationId, calendar, basis);
+  if (!changed.count) return { error: 'Payroll is unavailable or already has a calendar. Refresh to see the current setup.' };
+  revalidatePath('/dashboard/organization/services');
+  revalidatePath('/dashboard/payroll');
+  return {};
 }
