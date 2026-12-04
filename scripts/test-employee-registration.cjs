@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-require-imports -- Real Prisma/services/session guards; standalone Next adapters and captured email only. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Real Prisma/services/session guards; standalone Next adapters and captured email only. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
 const {randomUUID,randomBytes}=require('node:crypto');
 require('tsx/cjs');
@@ -23,7 +23,7 @@ const {landingPathForRole}=require('../src/lib/auth/routing.ts'),rbac=require('.
 const {hash}=require('bcryptjs');
 const form=input=>{const f=new FormData();for(const [k,v] of Object.entries(input))f.set(k,typeof v==='boolean'?(v?'yes':'no'):String(v));return f;};
 function check(value,label){assert(value,label);checks.push(label);console.log('PASS',label);}
-const marker=randomBytes(6).toString('hex'),password=randomBytes(18).toString('hex');
+const marker=randomBytes(6).toString('hex'),password='Aa7'+randomBytes(4).toString('hex');
 let org,other,admin,hr;
 function input(extra={}){const n=randomBytes(5).toString('hex');return {registrationKey:randomUUID(),firstName:'Existing',lastName:'Employee '+n,email:n+'@fixture.invalid',phone:'09170000000',employeeNumber:'DIRECT-'+n,department:'Operations',jobTitle:'Senior Coordinator',startDate:'2025-06-01',employeeStatus:'ACTIVE',employmentStatus:'REGULAR',employmentCategory:'NON_TEACHING',employmentType:'Full-time',salary:'35000.00',payFrequency:'MONTHLY',role:'EMPLOYEE',sendInvitation:true,probationStandardsConfirmed:false,registrationReason:'Synthetic historical record reference',...extra};}
 const actor=user=>({organizationId:user.organizationId,userId:user.id});

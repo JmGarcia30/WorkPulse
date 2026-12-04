@@ -38,6 +38,20 @@
 .form button, .backButton { min-height: 50px; border: 0; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: var(--maroon); color: var(--white); font-size: 14px; font-weight: 760; text-decoration: none; cursor: pointer; transition: background-color 160ms ease, transform 160ms ease; }
 .form button:hover, .backButton:hover { background: #610000; transform: translateY(-1px); }
 .form button:active, .backButton:active { transform: translateY(1px); }
+.passwordField { display: grid; gap: 8px; }
+.passwordInput { position: relative; }
+.form .passwordInput input { padding-inline-end: 50px; }
+.form .passwordInput button {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  min-height: 0;
+  color: var(--maroon);
+  background: transparent;
+  transform: none;
+}
+.form .passwordInput button:hover { background: rgba(122,0,0,.055); }
+.fieldError { color: #650000; font-size: 13px; }
 .honeypot { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .errorMessage { margin: 22px 0 0; border-left: 3px solid var(--maroon); background: rgba(122,0,0,.055); padding: 12px 14px; color: #650000; font-size: 13px; line-height: 1.5; }
 .confirmation { width: min(720px, calc(100% - 40px)); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }

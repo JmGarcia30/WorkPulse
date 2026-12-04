@@ -1,4 +1,6 @@
 'use client';
+
+import { passwordRequirements } from '@/lib/auth/password-policy';
 import { useActionState, useEffect, useState } from 'react';
 import { forgotPasswordAction, resetPasswordAction } from './recovery-actions';
 
@@ -22,9 +24,9 @@ export function ResetPasswordForm() {
   }, []);
   return <form action={action} aria-busy={pending} className="wp-card space-y-4 p-6">
     <input type="hidden" name="token" value={token} />
-    <p className="text-sm">Use at least 15 characters and at most 72 UTF-8 bytes. Avoid repeated, predictable, or breached passwords. Resetting your password signs out every previous session.</p>
-    <label className="wp-label">New password<input className="wp-input mt-2" name="password" type="password" required minLength={15} maxLength={72} autoComplete="new-password" /></label>
-    <label className="wp-label">Confirm new password<input className="wp-input mt-2" name="confirmation" type="password" required minLength={15} maxLength={72} autoComplete="new-password" /></label>
+    <p className="text-sm">{passwordRequirements} Resetting your password signs out every previous session.</p>
+    <label className="wp-label">New password<input className="wp-input mt-2" name="password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" /></label>
+    <label className="wp-label">Confirm new password<input className="wp-input mt-2" name="confirmation" type="password" required minLength={8} maxLength={72} autoComplete="new-password" /></label>
     {state.error && <p role="alert" className="wp-alert-danger">{state.error}</p>}
     {state.success && <p role="status">{state.success}</p>}
     <button className="wp-button-primary" disabled={pending || !token || !!state.success}>{pending ? 'Resetting…' : 'Reset password'}</button>

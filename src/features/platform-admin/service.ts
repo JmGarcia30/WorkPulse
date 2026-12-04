@@ -78,11 +78,12 @@ export async function revokePlatformSession(db: Db, token: string | undefined) {
   if (token && /^[a-f0-9]{64}$/.test(token)) await db.platformAdministratorSession.deleteMany({ where: { tokenHash: tokenHash(token) } });
 }
 
-export async function updatePlatformAccount(db: Db, token: string, input: { name: unknown; currentPassword: unknown; newPassword: unknown }) {
+export async function updatePlatformAccount(db: Db, token: string, input: { name: unknown; currentPassword: unknown; newPassword: unknown; confirmation?: unknown }) {
   const name = platformName.safeParse(input.name);
   const password = input.newPassword === '' ? null : accountPassword.safeParse(input.newPassword);
   if (!name.success) return { error: 'Enter a name of 2–100 characters.' };
   if (password && !password.success) return { error: password.error.issues[0].message };
+  if (password && password.data !== input.confirmation) return { error: 'Enter matching passwords.' };
   if (typeof input.currentPassword !== 'string' || Buffer.byteLength(input.currentPassword) > 72) return { error: 'Enter your current password.' };
   return db.$transaction(async tx => {
     const session = await tx.platformAdministratorSession.findUnique({ where: { tokenHash: tokenHash(token) } });

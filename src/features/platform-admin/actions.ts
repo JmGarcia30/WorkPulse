@@ -31,7 +31,7 @@ export async function platformAccountAction(_previous: PlatformFormState, form: 
   await requirePlatformAdministrator();
   const jar = await cookies();
   const result = await updatePlatformAccount(prisma, jar.get(PLATFORM_COOKIE)!.value, {
-    name: form.get('name'), currentPassword: form.get('currentPassword'), newPassword: form.get('newPassword'),
+    name: form.get('name'), currentPassword: form.get('currentPassword'), newPassword: form.get('newPassword'), confirmation: form.get('confirmation'),
   });
   if ('reauthenticate' in result) {
     jar.delete(PLATFORM_COOKIE);

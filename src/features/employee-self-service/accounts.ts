@@ -1,4 +1,6 @@
 import 'server-only';
+import { accountPassword } from '@/lib/auth/password-policy';
+import { isCompromisedPassword } from '@/lib/auth/password-screening';
 import { EmployeeAccountError } from './errors';
 export { EmployeeAccountError } from './errors';
 import { assertEmployeeAccountManager, provisionEmployeeAccountInTransaction } from './provisioning';
@@ -16,6 +18,7 @@ import { sendEmployeeActivationEmail } from '@/lib/email';
 import {
   activateEmployeeAccountInTransaction,
   createEmployeeInvitation,
+  hashActivationToken,
   isActivationTokenFormatValid,
 } from './activation';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
@@ -170,11 +173,16 @@ export async function resendEmployeeInvitation(input: { organizationId: string; 
 
 export async function activateEmployeeAccount(input: { token: string; password: string; passwordConfirmation: string; organizationId?: string }) {
   const raw = input.token.trim();
-  const byteLength = Buffer.byteLength(input.password, 'utf8');
+  const password = accountPassword.safeParse(input.password);
   if (!isActivationTokenFormatValid(raw)) throw new EmployeeAccountError('INVALID_ACTIVATION', 'This activation link is invalid or expired.');
   if (input.password !== input.passwordConfirmation) throw new EmployeeAccountError('PASSWORD_MISMATCH', 'Passwords do not match.');
-  if (byteLength < 12 || byteLength > 72) throw new EmployeeAccountError('INVALID_PASSWORD', 'Password must be between 12 and 72 bytes.');
-  const passwordHash = await hash(input.password, 12);
+  if (!password.success) throw new EmployeeAccountError('INVALID_PASSWORD', password.error.issues[0].message);
+  if (!await prisma.employeeAccount.findFirst({ where: { activationTokenHash: hashActivationToken(raw), status: EmployeeAccountStatus.INVITED, activationTokenExpiresAt: { gt: new Date() }, ...(input.organizationId ? { organizationId: input.organizationId } : {}) }, select: { id: true } })) {
+    throw new EmployeeAccountError('INVALID_ACTIVATION', 'This activation link is invalid or expired.');
+  }
+  const compromised = await isCompromisedPassword(password.data).catch(() => { throw new EmployeeAccountError('SCREENING_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.'); });
+  if (compromised) throw new EmployeeAccountError('INVALID_PASSWORD', 'This password has appeared in a data breach. Choose a different password.');
+  const passwordHash = await hash(password.data, 12);
   const now = new Date();
   return prisma.$transaction(async (tx) => {
     const activated = await activateEmployeeAccountInTransaction(tx, { token: raw, passwordHash, now, organizationId:input.organizationId });

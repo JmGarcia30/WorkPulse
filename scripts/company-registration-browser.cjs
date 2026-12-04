@@ -54,7 +54,7 @@ async function main() {
   await publicDb.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
   db = new PrismaClient({datasources:{db:{url:testUrl.href}},log:[]});
   const email = prefix + '@fixture.invalid', adminEmail = prefix + '-operator@fixture.invalid', raceEmail = prefix + '-race@fixture.invalid';
-  const password = randomBytes(24).toString('hex');
+  const password = 'Aa7' + randomBytes(4).toString('hex');
   try {
     const setup = spawnSync(process.execPath,['node_modules/prisma/build/index.js','migrate','deploy'],{env:{...process.env,DATABASE_URL:testUrl.href,H10_TEST_DATABASE_URL:testUrl.href},windowsHide:true,encoding:'utf8'});
     if(setup.status !== 0) throw Error('BROWSER_SCHEMA_SETUP_FAILED');
@@ -91,8 +91,9 @@ async function main() {
     await go(root + '/register', "!!document.querySelector('input[name=companyName]')");
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     check(await evaluate('document.documentElement.scrollWidth<=innerWidth'), 'Registration fits a mobile viewport');
-    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Show password').click()");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Show password').click()");
     check(await evaluate("document.querySelector('input[name=password]').type==='text'"), 'Registration password visibility can be toggled');
+    check(await evaluate("document.querySelector('input[name=confirmation]').type==='password'"), 'Password visibility leaves confirmation masked');
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Hide password').click()");
     await send('Emulation.clearDeviceMetricsOverride');
     await submit({ companyName: prefix, administratorName: 'Browser Company HR', email, password }, "location.pathname==='/register/verify' && document.querySelectorAll('input[inputmode=numeric]').length===6");

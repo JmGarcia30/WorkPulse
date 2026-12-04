@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { CompanyVerificationForm } from '@/features/company-registration/forms';
+import { discoveryOrigin } from '@/lib/tenant/host';
 import styles from '@/app/request-demo/request-demo.module.css';
 
 export default function CompanyVerificationPage() {
@@ -19,7 +20,9 @@ export default function CompanyVerificationPage() {
       <section className={styles.formPanel} aria-label="Verify company email">
         <div className={styles.formHeading}><p>Email verification</p><span>Six-digit verification code</span></div>
         <div style={{ marginTop: 28 }}><CompanyVerificationForm siteKey={process.env.TURNSTILE_SITE_KEY} /></div>
-        <p className="mt-4 text-sm"><Link className="text-[#7a0000] underline" href="/register/onboarding">Already verified? Resume onboarding</Link></p>
+        <p className="mt-4 text-sm"><Link className="text-[#7a0000] underline" href="/register">Start a registration</Link></p>
+        <p className="mt-4 text-sm"><Link className="text-[#7a0000] underline" href="/register/onboarding">Resume onboarding or check your application</Link></p>
+        <p className="mt-4 text-sm"><a className="text-[#7a0000] underline" href={discoveryOrigin()}>Find your workspace to sign in</a></p>
       </section>
     </div>
   </main>;

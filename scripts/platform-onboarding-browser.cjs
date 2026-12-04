@@ -53,7 +53,7 @@ async function main() {
     Object.assign(process.env, { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_SECURE: 'false', SMTP_USER: 'fixture@fixture.invalid', SMTP_PASSWORD: randomBytes(24).toString('hex'), EMAIL_FROM: 'fixture@fixture.invalid' });
     await db.$transaction(async tx => {
       globalThis.prisma = fixtureClient(tx);
-      const prefix = 'platform-browser-' + randomBytes(6).toString('hex'), password = randomBytes(24).toString('hex');
+      const prefix = 'platform-browser-' + randomBytes(6).toString('hex'), password = 'Aa7' + randomBytes(4).toString('hex');
       const email = prefix + '@example.invalid';
       await tx.platformAdministrator.create({ data: { email, name: 'Browser fixture administrator', passwordHash: await hash(password, 12) } });
       app = require('next')({ dev: false, hostname: '127.0.0.1', port }); await app.prepare();

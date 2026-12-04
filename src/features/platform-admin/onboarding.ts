@@ -2,7 +2,9 @@ import 'server-only';
 import { hash } from 'bcryptjs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { organizationCreation, type OrganizationCreationInput } from './onboarding-schema';
-import { platformName, platformPassword } from './credentials';
+import { accountPassword } from '@/lib/auth/password-policy';
+import { isCompromisedPassword } from '@/lib/auth/password-screening';
+import { platformName } from './credentials';
 import { registrationActivationSelection, workspaceAccountActivated } from '@/lib/auth/workspace-activation';
 import { tokenHash } from './service';
 import { createEmployeeInvitation, hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
@@ -133,11 +135,15 @@ export async function manageAdministratorInvitation(db: PrismaClient, actorId: s
 
 export async function activateOrganizationAdministrator(db: PrismaClient, organizationId: string, input: { token: string; name: string; password: string; passwordConfirmation: string }) {
   if (typeof input.token !== 'string' || !isActivationTokenFormatValid(input.token)) fail('INVALID_ACTIVATION', 'This activation link is invalid or expired. Request a new invitation.');
-  const name = platformName.safeParse(input.name), password = platformPassword.safeParse(input.password);
-  if (!name.success || !password.success || input.password !== input.passwordConfirmation) fail('INVALID_INPUT', 'Enter your name and matching passwords of 14–72 characters, at most 72 UTF-8 bytes.');
+  const name = platformName.safeParse(input.name), password = accountPassword.safeParse(input.password);
+  if (!name.success) fail('INVALID_INPUT', 'Enter your name.');
+  if (!password.success) fail('INVALID_INPUT', password.error.issues[0].message);
+  if (input.password !== input.passwordConfirmation) fail('INVALID_INPUT', 'Enter matching passwords.');
   // Reject unknown/expired tokens before expensive password hashing. The locked
   // check below remains authoritative when activation races resend or revocation.
   if (!await db.organizationAdministratorInvitation.findFirst({ where: { tokenHash: hashActivationToken(input.token), organizationId, status: 'PENDING', expiresAt: { gt: new Date() } }, select: { id: true } })) fail('INVALID_ACTIVATION', 'This activation link is invalid or expired. Request a new invitation.');
+  const compromised = await isCompromisedPassword(password.data).catch(() => fail('PASSWORD_CHECK_UNAVAILABLE', 'Password screening is temporarily unavailable. Please try again shortly.'));
+  if (compromised) fail('INVALID_INPUT', 'This password has appeared in a data breach. Choose a different password.');
   const passwordHash = await hash(password.data, 12);
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "OrganizationAdministratorInvitation" WHERE "tokenHash" = ${hashActivationToken(input.token)} FOR UPDATE`;

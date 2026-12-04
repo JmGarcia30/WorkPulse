@@ -3,7 +3,6 @@ import { platformEmail } from '@/features/platform-admin/credentials';
 import { workspaceSlug } from '@/features/platform-admin/onboarding-schema';
 
 import { accountPassword } from '@/lib/auth/password-policy';
-export { registrationPasswordChecks } from '@/lib/auth/password-policy';
 
 function nameField(maximum: number, label: string) {
   return z.string().trim().min(2, `Enter ${label} of at least 2 characters.`)
@@ -24,7 +23,7 @@ export const companyRegistrationForm = companyRegistration.extend({ confirmation
     context.addIssue({ code: 'custom', path: ['confirmation'], message: 'Enter the same password again.' });
   }
 });
-export type RegistrationState = { error?: string; success?: string; email?: string; retryAt?: number; fields?: Partial<Record<keyof RegistrationInput | 'confirmation', string[]>> };
+export type RegistrationState = { error?: string; notice?: string; success?: string; email?: string; retryAt?: number; fields?: Partial<Record<keyof RegistrationInput | 'confirmation', string[]>> };
 
 export function companySlugBase(name: string) {
   const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-require-imports -- Disposable PostgreSQL integration checks. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Disposable PostgreSQL integration checks. */
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { hash } = require('bcryptjs');
@@ -19,7 +19,7 @@ module.exports = async function testRegistrationSecurity(db) {
   const fetchBefore = global.fetch;
   const id = randomBytes(5).toString('hex');
   const email = 'security-' + id + '@fixture.invalid';
-  const password = randomBytes(24).toString('hex');
+  const password = 'Aa7' + randomBytes(4).toString('hex');
   const proof = randomBytes(32).toString('base64url');
   let requests = 0;
   const operations = [];
@@ -134,9 +134,16 @@ module.exports = async function testRegistrationSecurity(db) {
     await db.workspaceApplication.update({ where: { registrationId: application.registrationId }, data: { notificationAttemptAt: new Date(0) } });
     assert.equal(await deliverWorkspaceDecision(db, reviewer.id, application.registrationId, sender), true);
     assert.ok(await authenticateStaff(db, user.organizationId, email, password));
+    const resetToken = randomBytes(32).toString('hex');
+    const resetPassword = 'Bb8' + randomBytes(4).toString('hex');
+    await db.staffPasswordReset.create({ data: { tokenHash: staffTokenHash(resetToken), userId: user.id,
+      organizationId: user.organizationId, expiresAt: new Date(Date.now() + 30_000) } });
+    await resetStaffPassword(db, user.organizationId, { token: resetToken, password: resetPassword, confirmation: resetPassword });
+    assert.equal(await authenticateStaff(db, user.organizationId, email, password), null);
+    assert.ok(await authenticateStaff(db, user.organizationId, email, resetPassword));
     const reviewAudit = await db.registrationSecurityEvent.findMany({ where: { applicationId: application.registrationId } });
     assert.deepEqual(new Set(reviewAudit.map(event => event.category)), new Set(['APPROVED', 'NOTIFICATION_ATTEMPT', 'NOTIFICATION_FAILED', 'NOTIFICATION_RETRY', 'NOTIFICATION_ACCEPTED']));
-    console.log('PASS resend cooldown, invalid uploads, duplicate applications, unauthorized review, concurrent approval, login/recovery gate and safe notification retry');
+    console.log('PASS resend cooldown, invalid uploads, duplicate applications, unauthorized review, concurrent approval, login, short-password recovery and safe notification retry');
 
     const oldDate = new Date(Date.now() - 31 * 86400_000);
     const duplicateDraft = await verifiedApplication(db, duplicate);

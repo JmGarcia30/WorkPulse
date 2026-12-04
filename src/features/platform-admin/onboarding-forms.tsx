@@ -1,5 +1,7 @@
 'use client';
 
+import { passwordRequirements } from '@/lib/auth/password-policy';
+
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { createOrganizationAction, manageOrganizationInvitationAction, activateOrganizationAdministratorAction } from './onboarding-actions';
 import { retainActivationToken } from '@/features/employee-self-service/activation-fragment';
@@ -59,9 +61,9 @@ export function OrganizationAdministratorActivationForm() {
   return <form action={action} className="space-y-5">
     <input type="hidden" name="token" value={token} />
     <label className="wp-label">Your name<input className="wp-input mt-2" name="name" minLength={2} maxLength={100} autoComplete="name" required /></label>
-    <label className="wp-label">Create password<input className="wp-input mt-2" type="password" name="password" minLength={14} maxLength={72} autoComplete="new-password" required /></label>
-    <label className="wp-label">Confirm password<input className="wp-input mt-2" type="password" name="passwordConfirmation" minLength={14} maxLength={72} autoComplete="new-password" required /></label>
-    <p className="text-sm text-[var(--wp-text-muted)]">Use 14–72 characters, at most 72 UTF-8 bytes. This single-use link expires after 24 hours. You will sign in normally after activation.</p>
+    <label className="wp-label">Create password<input className="wp-input mt-2" type="password" name="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
+    <label className="wp-label">Confirm password<input className="wp-input mt-2" type="password" name="passwordConfirmation" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
+    <p className="text-sm text-[var(--wp-text-muted)]">{passwordRequirements} This single-use link expires after 24 hours. You will sign in normally after activation.</p>
     <Feedback state={state} />
     <button className="wp-button-primary w-full" disabled={pending || !token}>{pending ? 'Activating…' : 'Activate HR administrator account'}</button>
     {!token && <p className="text-sm" role="status">Open the complete activation link from your invitation email.</p>}

@@ -17,7 +17,7 @@ module.exports = async function test(db, context) {
   const sessions = require('../src/lib/auth/session.ts');
   const emailer = require('../src/lib/email/index.ts');
   const prefix = 'public-test-' + randomBytes(6).toString('hex');
-  const password = randomBytes(24).toString('hex');
+  const password = 'Aa7' + randomBytes(4).toString('hex');
   const proof = randomBytes(32).toString('base64url');
   const stranger = randomBytes(32).toString('base64url');
   const messages = [], checks = [];
@@ -33,9 +33,10 @@ module.exports = async function test(db, context) {
   check(!companyRegistrationForm.safeParse({ ...input('invalid'), companyName: '   ', administratorName: 'AAAA', confirmation: password }).success, 'Whitespace-only and meaningless names are rejected');
   check(workspaceSlug.safeParse(companySlugBase('École & Sons')).success, 'Accented company name yields a valid workspace address');
   for (const name of ['SAGA', 'www', 'a', '世界']) check(!companySlugBase(name), 'Invalid or reserved workspace address is rejected');
+  check(companyRegistrationForm.safeParse({ ...input('valid'), password: 'Aa7Aa7Aa7', confirmation: 'Aa7Aa7Aa7' }).success, 'Repeated patterns pass format validation and are still screened for compromise');
   await rejects(() => register(db, { ...input('invalid'), password: 'short' }, proof, sender), 'INVALID_INPUT', 'Short passwords cannot register');
   for (const weak of ['aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaa', 'password12345678', 'abcdefghijklmnop', 'abcabcabcabcabc']) {
-    await rejects(() => register(db, { ...input('invalid'), password: weak }, proof, sender), 'INVALID_INPUT', 'Repeated, common, and sequential passwords cannot register');
+    await rejects(() => register(db, { ...input('invalid'), password: weak }, proof, sender), 'INVALID_INPUT', 'Passwords missing required character types cannot register');
   }
   await rejects(() => service.registerCompany(db, input('breached'), proof, sender, async () => true), 'INVALID_PASSWORD', 'A known compromised password cannot register');
   const digest = createHash('sha1').update(password).digest('hex').toUpperCase();
@@ -51,7 +52,7 @@ module.exports = async function test(db, context) {
     await rejects(() => service.isCompromisedPassword(password), 'PASSWORD_CHECK_UNAVAILABLE', 'Screening outages do not silently accept unchecked passwords');
   } finally { global.fetch = fetchOriginal; }
   await rejects(() => register(db, { ...input('invalid'), email: 'invalid' }, proof, sender), 'INVALID_INPUT', 'Invalid email cannot register');
-  await rejects(() => register(db, { ...input('invalid'), password: '😀'.repeat(20) }, proof, sender), 'INVALID_INPUT', 'Passwords exceeding bcrypt byte limit are rejected');
+  await rejects(() => register(db, { ...input('invalid'), password: 'Aa7' + '😀'.repeat(20) }, proof, sender), 'INVALID_INPUT', 'Passwords exceeding bcrypt byte limit are rejected');
   const originalRoot = process.env.PLATFORM_ROOT_DOMAIN;
   process.env.PLATFORM_ROOT_DOMAIN = 'sample.vercel.app';
   await rejects(() => register(db, input('unroutable'), proof, sender), 'SETUP_REQUIRED', 'Unsupported tenant hosting cannot accept registration');
@@ -66,8 +67,8 @@ module.exports = async function test(db, context) {
   check(pending.tokenHash === null && pending.otpHash === require('../src/features/company-registration/otp.ts').otpVerifier(first.email, pending.otpNonce, token(messages[0])) && pending.browserHash === hashActivationToken(proof), 'Only keyed OTP verifier and browser proof hash are stored');
   check(pending.deliveryStatus === 'SENT' && /^\d{6}$/.test(messages[0].code) && new URL(messages[0].verificationUrl).pathname === '/register/verify' && pending.expiresAt.getTime() - pending.lastIssuedAt.getTime() <= 600000, 'SMTP receives a six-digit code with ten-minute expiry and a public verification URL');
   check(Object.keys(submitted).sort().join(',') === 'email,retryAt,success' && !JSON.stringify(submitted).includes(token(messages[0])), 'Public registration response contains no secret or password');
-  const duplicate = await register(db, { ...first, password: randomBytes(24).toString('hex'), companyName: 'Hostile replacement' }, stranger, sender);
-  check(duplicate.error && !duplicate.success, 'A duplicate submission does not claim a new delivery');
+  const duplicate = await register(db, { ...first, password: 'Bb8' + randomBytes(4).toString('hex'), companyName: 'Hostile replacement' }, stranger, sender);
+  check(duplicate.notice && !duplicate.success, 'A duplicate submission does not claim a new delivery');
   const unchanged = await db.companyRegistration.findUniqueOrThrow({ where: { email: first.email } });
   check(unchanged.passwordHash === pending.passwordHash && unchanged.companyName === first.companyName && messages.length === 1, 'Duplicate submission cannot overwrite pending company details or password');
   await rejects(() => verify(db, token(messages[0]), stranger), 'INVALID_VERIFICATION', 'Email link alone cannot activate an attacker-prepared password');
@@ -173,8 +174,9 @@ module.exports = async function test(db, context) {
   await register(db, expired, proof, sender); const expiredToken = token(messages.at(-1));
   await db.companyRegistration.update({ where: { email: expired.email }, data: { expiresAt: new Date(0) } });
   await rejects(() => verify(db, expiredToken, proof), 'EXPIRED_CODE', 'Expired verification cannot create a tenant');
-  await register(db, expired, stranger, sender);
-  check((await db.companyRegistration.findUniqueOrThrow({ where: { email: expired.email } })).browserHash === hashActivationToken(stranger), 'Expired pending registration can be restarted without reusing prior proofs');
+  await register(db, { ...expired, companyName: 'Unauthorized replacement' }, stranger, sender);
+  const expiredRegistration = await db.companyRegistration.findUniqueOrThrow({ where: { email: expired.email } });
+  check(expiredRegistration.browserHash === hashActivationToken(proof) && expiredRegistration.companyName === expired.companyName, 'An expired code cannot be used to replace a registration');
 
   const failed = input('mail-failed');
   await rejects(() => register(db, failed, proof, async () => ({ success: false })), 'DELIVERY_FAILED', 'SMTP failure returns actionable feedback');
@@ -232,6 +234,14 @@ module.exports = async function test(db, context) {
   const fresh = (await verify(db, messages.at(-1).code, '', password)).session;
   check(fresh !== prior && (await drafts.verifiedApplication(db, fresh)).configuration.profile.industry === profile.industry,
     'Fresh email verification rotates the session and preserves the saved draft');
+
+  await db.workspaceApplication.update({ where: { registrationId: priorDraft.registrationId }, data: { status: 'PENDING' } });
+  await db.companyRegistration.update({ where: { id: priorDraft.registrationId }, data: { lastIssuedAt: new Date(0) } });
+  await service.resendCompanyVerification(db, resumed.email, '', sender, password);
+  const statusSession = (await verify(db, messages.at(-1).code, '', password)).session;
+  check((await drafts.verifiedApplication(db, statusSession)).status === 'PENDING',
+    'Applicants can verify again to check pending application status');
+  await assert.rejects(() => drafts.saveApplicationSection(db, statusSession, 'profile', profile), /can no longer be edited/);
 
   const limited = input('limited');
   for (let i = 0; i < 5; i++) await register(db, limited, proof, sender);

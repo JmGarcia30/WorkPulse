@@ -1,4 +1,6 @@
 'use client';
+
+import { passwordRequirements } from '@/lib/auth/password-policy';
 import { useActionState } from 'react';
 import { ownNameAction, ownPasswordAction } from './actions';
 
@@ -15,10 +17,10 @@ export function OwnProfileForms({ name }: { name: string }) {
     </form>
     <form action={changePassword} aria-busy={changing} className="wp-card space-y-4 p-6">
       <h2 className="text-lg font-bold">Change password</h2>
-      <p className="text-sm">Use at least 15 characters and at most 72 UTF-8 bytes. Avoid repeated, predictable, or breached passwords. All your sessions will be signed out after the change.</p>
+      <p className="text-sm">{passwordRequirements} All your sessions will be signed out after the change.</p>
       <label className="wp-label">Current password<input className="wp-input mt-2" type="password" name="currentPassword" required maxLength={72} autoComplete="current-password" /></label>
-      <label className="wp-label">New password<input className="wp-input mt-2" type="password" name="password" required minLength={15} maxLength={72} autoComplete="new-password" /></label>
-      <label className="wp-label">Confirm new password<input className="wp-input mt-2" type="password" name="confirmation" required minLength={15} maxLength={72} autoComplete="new-password" /></label>
+      <label className="wp-label">New password<input className="wp-input mt-2" type="password" name="password" required minLength={8} maxLength={72} autoComplete="new-password" /></label>
+      <label className="wp-label">Confirm new password<input className="wp-input mt-2" type="password" name="confirmation" required minLength={8} maxLength={72} autoComplete="new-password" /></label>
       {password.error && <p role="alert" className="wp-alert-danger">{password.error}</p>}
       <button className="wp-button-primary" disabled={changing}>{changing ? 'Changing…' : 'Change my password'}</button>
     </form>

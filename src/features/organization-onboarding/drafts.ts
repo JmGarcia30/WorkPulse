@@ -1,4 +1,4 @@
-﻿import 'server-only';
+import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
@@ -18,14 +18,19 @@ export async function lockApplication(tx: Prisma.TransactionClient, registration
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-application:' + registrationId}, 0))::text`;
 }
 
-export async function openApplication(tx: Prisma.TransactionClient, registrationId: string, slug: string) {
+export function canResumeApplication(status?: string) {
+  return status === 'DRAFT' || status === 'PENDING';
+}
+
+export async function openApplication(tx: Prisma.TransactionClient, registrationId: string, slug?: string) {
   const session = randomBytes(32).toString('base64url');
   const sessionData = { sessionHash: hashActivationToken(session), sessionExpiresAt: new Date(Date.now() + sessionSeconds * 1000) };
   const existing = await tx.workspaceApplication.findUnique({ where: { registrationId }, select: { status: true } });
   if (existing) {
-    const changed = await tx.workspaceApplication.updateMany({ where: { registrationId, status: 'DRAFT' }, data: sessionData });
-    if (!changed.count) throw new ApplicationError('This application has already been submitted.');
+    const changed = await tx.workspaceApplication.updateMany({ where: { registrationId, status: { in: ['DRAFT', 'PENDING'] } }, data: sessionData });
+    if (!changed.count) throw new ApplicationError('Check your email for the decision on your application.');
   } else {
+    if (!slug) throw new ApplicationError('Your application could not be found. Contact WorkPulse support.');
     await tx.workspaceApplication.create({ data: { registrationId, slug, ...sessionData } });
   }
   return session;

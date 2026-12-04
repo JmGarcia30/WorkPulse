@@ -10,13 +10,14 @@ import { RegistrationError, registerCompany, resendCompanyVerification, verifyCo
 import { OrganizationOnboardingError } from '@/features/platform-admin/onboarding';
 import { companyRegistrationForm, type RegistrationState } from './schema';
 import { deliverableEmail } from '@/lib/email/delivery-policy';
-import { sessionCookie, sessionSeconds } from '@/features/organization-onboarding/drafts';
+import { ApplicationError, sessionCookie, sessionSeconds } from '@/features/organization-onboarding/drafts';
 import { publicOrigin } from '@/lib/tenant/host';
 import { auditRegistration, registrationClientIp, registrationRequestGate, type RegistrationOperation } from './security';
 
 const cookieName = process.env.NODE_ENV === 'production' ? '__Host-workpulse_registration' : 'workpulse_registration';
 function failure(error: unknown): RegistrationState {
-  return { error: error instanceof RegistrationError || error instanceof OrganizationOnboardingError ? error.message : 'We could not complete your request. Please try again shortly.' };
+  if (error instanceof RegistrationError) return { error: error.message, retryAt: error.retryAt };
+  return { error: error instanceof OrganizationOnboardingError || error instanceof ApplicationError ? error.message : 'We could not complete your request. Please try again shortly.' };
 }
 async function browserProof(create: boolean) {
   const jar = await cookies();
@@ -59,12 +60,14 @@ export async function registerCompanyAction(_state: RegistrationState, form: For
   }
   const { email } = input.data;
   if (!deliverableEmail.safeParse(email).success) return { fields: { email: ['Enter a real work email address.'] } };
+  let retryAt: number | undefined;
   try {
     const result = await registerCompany(prisma, input.data, await browserProof(true));
     if (!result.success) {
       await audit(request.ip, email, 'signup', 'DUPLICATE_APPLICATION');
       return result;
     }
+    retryAt = result.retryAt;
   } catch (error) {
     if (error instanceof RegistrationError && (error.code === 'RATE_LIMITED' || error.code === 'SLUG_IN_USE')) {
       await audit(request.ip, email, 'signup', error.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'DUPLICATE_APPLICATION');
@@ -74,7 +77,7 @@ export async function registerCompanyAction(_state: RegistrationState, form: For
     return { ...failure(error), ...(error instanceof RegistrationError && error.code === 'DELIVERY_FAILED' ? { email } : {}) };
   }
   await audit(request.ip, email, 'signup', 'VERIFICATION_SENT');
-  redirect('/register/verify#email=' + encodeURIComponent(email));
+  redirect('/register/verify#email=' + encodeURIComponent(email) + '&retryAt=' + String(retryAt ?? 0));
 }
 
 export async function resendCompanyVerificationAction(_state: RegistrationState, form: FormData): Promise<RegistrationState> {

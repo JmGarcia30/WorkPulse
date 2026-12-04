@@ -1,4 +1,4 @@
-﻿import Link from 'next/link';
+import Link from 'next/link';
 import Image from 'next/image';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db/prisma';
@@ -26,7 +26,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
       {!application ? <div className="space-y-4">
         <h1 className="text-2xl font-semibold">Verify your email to continue</h1>
-        <p className="text-sm">Your onboarding session is missing or expired. Request a new verification code with the email and password you registered.</p>
+        <p className="text-sm">Use your registration email to request a new code. After verification, you can resume your draft or check whether your application is still under review.</p>
         <Link className="text-sm font-semibold text-[#7a0000] underline" href="/register/verify">Return to email verification</Link>
       </div> : application.status === 'DRAFT' ? <WorkspaceWizard key={step} step={step}
         draft={draftConfiguration.parse(application.configuration)} name={application.registration.companyName} email={application.registration.email}

@@ -13,7 +13,7 @@ module.exports = async function testOnboarding(db, context) {
   const emailer = require('../src/lib/email/index.ts');
   const { hashActivationToken } = require('../src/features/employee-self-service/activation.ts');
   const prefix = 'onboard-' + randomBytes(6).toString('hex');
-  const secret = randomBytes(24).toString('hex'), checks = [], messages = [];
+  const secret = 'Aa7' + randomBytes(4).toString('hex'), checks = [], messages = [];
   const sender = async input => { messages.push(input); return { success: true }; };
   const token = message => new URLSearchParams(new URL(message.activationUrl).hash.slice(1)).get('token');
   const input = suffix => ({ name: 'Synthetic organization ' + suffix, slug: prefix + '-' + suffix, contactEmail: `${prefix}-contact@fixture.invalid`, timeZone: 'Asia/Manila', administratorEmail: `${prefix}-${suffix}@fixture.invalid`, requestKey: randomUUID() });
@@ -21,7 +21,10 @@ module.exports = async function testOnboarding(db, context) {
   const check = (value, scenario) => { assert.ok(value, scenario); checks.push(scenario); console.log('PASS:', scenario); };
   async function rejects(work, code, scenario) { await assert.rejects(work, error => error.code === code); checks.push(scenario); console.log('PASS:', scenario); }
   let admin;
+  const fetchBefore = global.fetch;
   try {
+    global.fetch = async (url, options) => String(url).startsWith('https://api.pwnedpasswords.com/')
+      ? new Response('0'.repeat(35) + ':0') : fetchBefore(url, options);
     admin = await db.platformAdministrator.create({ data: { email: prefix + '-platform@fixture.invalid', name: 'Synthetic platform operator', passwordHash: await hash(secret, 12) } });
     for (const slug of ['saga', 'st-aloysius', 'www', 'app', 'api', 'admin', 'platform', 'foo.bar', '-wrong', 'wrong-', 'wrong/route']) check(!workspaceSlug.safeParse(slug).success, 'Workspace validation rejects ' + slug);
     check(workspaceSlug.parse('  New-Workspace  ') === 'new-workspace', 'Workspace identifiers are normalized consistently');
@@ -117,7 +120,8 @@ module.exports = async function testOnboarding(db, context) {
     try {
       await db.organizationAdministratorInvitation.update({ where: { id: delayedInvite.id }, data: { lastIssuedAt: new Date(0) } });
       await onboarding.manageAdministratorInvitation(db, admin.id, { organizationId: delayedOrg.id, requestKey: randomUUID(), action: 'RESEND' }, async message => { replacementMail = message; messages.push(message); return { success: false }; });
-    } finally { releaseOldMail(); await delayedCreation; }
+    } finally {
+    global.fetch = fetchBefore; releaseOldMail(); await delayedCreation; }
     const currentDelivery = await db.organizationAdministratorInvitation.findUniqueOrThrow({ where: { id: delayedInvite.id } });
     check(currentDelivery.version === 2 && currentDelivery.deliveryStatus === 'FAILED', 'Late acknowledgement of an older email cannot overwrite the latest delivery state');
     const revokeRace = await Promise.allSettled([
@@ -146,6 +150,7 @@ module.exports = async function testOnboarding(db, context) {
     check(!JSON.stringify(auditRows).includes(secret) && messages.every(m => !JSON.stringify(auditRows).includes(token(m))), 'Audit records contain no passwords or bearer tokens');
     return { passed: true, assertions: checks.length, checks, fixturesRemoved: true };
   } finally {
+    global.fetch = fetchBefore;
     const orgs = await db.organization.findMany({ where: { slug: { startsWith: prefix } }, select: { id: true } });
     const ids = orgs.map(row => row.id);
     await db.platformOrganizationAudit.deleteMany({ where: { organizationId: { in: ids } } });

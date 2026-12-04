@@ -1,4 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-require-imports -- Real production build, browser, login and server actions against the owned employee-registration fixture schema only. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Real production build, browser, login and server actions against the owned employee-registration fixture schema only. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { parseEnv } = require('node:util');
@@ -45,7 +45,7 @@ async function screenshot(name) { const image=await send('Page.captureScreenshot
 async function main() {
  const [identity]=await db.$queryRaw`SELECT current_setting('neon.branch_id',true) AS branch,current_schema() AS schema`;
  assert.equal(identity.branch,'br-damp-fog-azmmxhga');assert.equal(identity.schema,url.searchParams.get('schema'));
- const marker=randomBytes(6).toString('hex'),password=randomBytes(18).toString('hex'),passwordHash=await hash(password,12);
+ const marker=randomBytes(6).toString('hex'),password='Aa7'+randomBytes(4).toString('hex'),passwordHash=await hash(password,12);
  const org=await db.organization.create({data:{name:'Synthetic employee browser tenant',slug:'employee-browser-'+marker}});
  await db.organizationBranding.create({data:{organizationId:org.id,displayName:org.name,primaryColor:'#17324D',accentColor:'#167D77'}});
  const admin=await db.user.create({data:{organizationId:org.id,name:'Employee browser administrator',email:marker+'@admin.invalid',role:'ORGANIZATION_ADMIN',passwordHash}});

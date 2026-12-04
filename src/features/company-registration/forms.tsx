@@ -1,27 +1,35 @@
 'use client';
 
+import Link from 'next/link';
+import { Eye, EyeOff } from 'lucide-react';
+import type { ComponentProps } from 'react';
+import { passwordRequirements } from '@/lib/auth/password-policy';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { registerCompanyAction, resendCompanyVerificationAction, verifyCompanyRegistrationAction } from './actions';
-import { companyRegistrationForm, registrationPasswordChecks, type RegistrationState } from './schema';
+import { companyRegistrationForm, type RegistrationState } from './schema';
 import { deliverableEmail } from '@/lib/email/delivery-policy';
 import styles from '@/app/request-demo/request-demo.module.css';
 import { RegistrationChallenge } from './challenge';
 
-function RegistrationPassword({ name = 'password', optional = false }: { name?: string; optional?: boolean }) {
+function RegistrationPassword({ label, ...input }: ComponentProps<'input'> & { label: string }) {
   const [visible, setVisible] = useState(false);
-  return <label>Password{optional ? ' (required in another browser)' : ''}
-    <input name={name} type={visible ? 'text' : 'password'} autoComplete={optional ? 'current-password' : 'new-password'} minLength={14} maxLength={72} required={!optional} aria-describedby={optional ? 'cross-browser-help' : 'password-help'} />
-    <button type="button" style={{ minHeight: 32, justifySelf: 'end', padding: '4px 10px', background: 'transparent', color: '#7a0000' }} aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? 'Hide password' : 'Show password'}</button>
-  </label>;
+  const Icon = visible ? EyeOff : Eye;
+  return <div className={styles.passwordField}>
+    <label htmlFor={input.name}>{label}</label>
+    <div className={styles.passwordInput}>
+      <input {...input} id={input.name} type={visible ? 'text' : 'password'} />
+      <button type="button" aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()} onClick={() => setVisible(value => !value)}>
+        <Icon size={19} aria-hidden="true" />
+      </button>
+    </div>
+  </div>;
 }
 
 export function CompanyRegistrationForm({ siteKey }: { siteKey?: string }) {
   const [state, action, pending] = useActionState(registerCompanyAction, {});
   const [fields, setFields] = useState({ companyName: '', administratorName: '', email: '', password: '', confirmation: '' });
-  const [visible, setVisible] = useState(false);
   const [localErrors, setLocalErrors] = useState<RegistrationState['fields']>({});
   const [serverErrors, setServerErrors] = useState<RegistrationState | null>(null);
-  const checks = registrationPasswordChecks(fields.password);
 
   function field(name: keyof typeof fields) {
     const error = localErrors?.[name]?.[0] ?? (serverErrors === state ? undefined : state.fields?.[name]?.[0]);
@@ -33,7 +41,7 @@ export function CompanyRegistrationForm({ siteKey }: { siteKey?: string }) {
           setServerErrors(state);
         },
       },
-      error: error && <span id={`${name}-error`} className={styles.errorMessage} role="alert">{error}</span>,
+      error: error && <span id={`${name}-error`} className={styles.fieldError} role="alert">{error}</span>,
     };
   }
   const company = field('companyName'), name = field('administratorName'), email = field('email');
@@ -54,21 +62,25 @@ export function CompanyRegistrationForm({ siteKey }: { siteKey?: string }) {
     <label>Company name<input {...company.input} autoComplete="organization" maxLength={150} />{company.error}</label>
     <label>Your name<input {...name.input} autoComplete="name" maxLength={100} />{name.error}</label>
     <label>Work email<input {...email.input} type="email" autoComplete="email" maxLength={254} />{email.error}</label>
-    <label>Password<input {...password.input} type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={72}
-      aria-describedby={['password-help', password.input['aria-describedby']].filter(Boolean).join(' ')} />{password.error}</label>
-    <label>Confirm password<input {...confirmation.input} type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={72} />{confirmation.error}</label>
-    <button type="button" aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? 'Hide passwords' : 'Show passwords'}</button>
-    <ul id="password-help" aria-live="polite" className="text-sm">
-      <li>{checks.length ? 'Met' : 'Required'} · At least 15 characters</li>
-      <li>{checks.size && fields.password ? 'Met' : 'Required'} · At most 72 UTF-8 bytes</li>
-      <li>{checks.unpredictable ? 'Met' : 'Required'} · Avoid repeated or predictable patterns</li>
-      <li>{fields.confirmation && fields.password === fields.confirmation ? 'Met' : 'Required'} · Passwords match</li>
-    </ul>
+    <div className={styles.passwordField}>
+      <RegistrationPassword {...password.input} label="Password" autoComplete="new-password"
+        aria-describedby={['password-help', password.input['aria-describedby']].filter(Boolean).join(' ')} />
+      <p id="password-help" className="text-xs">{passwordRequirements}</p>
+      {password.error}
+    </div>
+    <div className={styles.passwordField}>
+      <RegistrationPassword {...confirmation.input} label="Confirm password" autoComplete="new-password" />
+      {confirmation.error}
+    </div>
     <p className="text-sm text-[var(--wp-text-muted)]">Verify your email with a six-digit code to continue to onboarding.</p>
     <RegistrationChallenge siteKey={siteKey} action="signup" version={state} />
     <button disabled={pending} type="submit">{pending ? 'Sending verification…' : 'Create company workspace'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
-    {state.email && <a href={'/register/verify#email=' + encodeURIComponent(state.email)}>Continue to verification or resend your code</a>}
+    {state.notice && <p role="status" className="text-sm">{state.notice}</p>}
+    <Link className="text-sm font-semibold text-[#7a0000] underline"
+      href={state.email ? '/register/verify#email=' + encodeURIComponent(state.email) + '&retryAt=' + String(state.retryAt ?? 0) : '/register/verify'}>
+      Continue Verification
+    </Link>
   </form>;
 }
 
@@ -76,6 +88,7 @@ export function CompanyVerificationForm({ siteKey }: { siteKey?: string }) {
   const [challengeVersion, setChallengeVersion] = useState(0);
   const [email, setEmail] = useState('');
   const [token, setToken] = useState('');
+  const [password, setPassword] = useState('');
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const [retryAt, setRetryAt] = useState(0);
@@ -93,16 +106,22 @@ export function CompanyVerificationForm({ siteKey }: { siteKey?: string }) {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const legacy = fragment.get('token') ?? '';
     const address = fragment.get('email') ?? '';
+    const deadline = Math.min(Number(fragment.get('retryAt')) || 0, Date.now() + 60_000);
     startTransition(() => {
       if (/^[A-Za-z0-9_-]{43}$/.test(legacy)) setToken(legacy);
-      if (address) { setEmail(address); setRetryAt(Date.now() + 60000); setSeconds(60); }
+      if (address) setEmail(address);
+      if (deadline > Date.now()) { setRetryAt(deadline); setSeconds(Math.ceil((deadline - Date.now()) / 1000)); }
     });
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
   useEffect(() => {
     if (!retryAt) return;
-    const timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))), 1000);
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) window.clearInterval(timer);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [retryAt]);
 
@@ -139,13 +158,14 @@ export function CompanyVerificationForm({ siteKey }: { siteKey?: string }) {
           }} />)}
       </div>
     </fieldset>}
-    <RegistrationPassword name="registrationPassword" optional />
-    <p id="cross-browser-help" className="text-xs text-[var(--wp-text-muted)]">On another device or browser, enter the password you chose when registering. This protects your workspace from registrations made by someone else.</p>
+    <RegistrationPassword label="Registration password" name="registrationPassword" autoComplete="current-password" aria-describedby="cross-browser-help" value={password} onChange={event => setPassword(event.target.value)} />
+    <p id="cross-browser-help" className="text-xs text-[var(--wp-text-muted)]">Enter your registration password if you’re using a different browser or device.</p>
     <button disabled={pending || resending || (!token && digits.join('').length !== 6)} type="submit">{pending ? 'Verifying email…' : 'Verify Email'}</button>
     {state.error && <p role="alert" className={styles.errorMessage}>{state.error}</p>}
     <RegistrationChallenge siteKey={siteKey} action="resend" version={challengeVersion} />
     <button formAction={resendAction} formNoValidate disabled={pending || resending || seconds > 0 || !email} type="submit">{resending ? 'Sending…' : seconds > 0 ? `Resend Code in ${seconds}s` : 'Resend Code'}</button>
     {resend.error && <p role="alert" className={styles.errorMessage}>{resend.error}</p>}
+    {resend.notice && <p role="status" className="text-sm">{resend.notice}</p>}
     {resend.success && <p role="status" className="text-sm">A new code has been sent. Previous codes no longer work.</p>}
   </form>;
 }
