@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { ApplicationStatus, Prisma } from '@prisma/client';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import { prisma } from '@/lib/db/prisma';
 import { canManageJobs } from '@/lib/permissions/rbac';
 import { consumeAuthenticationAttempt } from '@/features/platform-admin/service';
@@ -17,7 +17,7 @@ export async function setApplicationArchivedAction(
   applicationId: string,
   archive: boolean,
 ): Promise<{ success?: true; error?: string }> {
-  const actor = await getSession();
+  const actor = await getServiceSession('RECRUITMENT');
   if (!actor || !canManageJobs(actor)) {
     return { error: 'You are not authorized to archive applications.' };
   }

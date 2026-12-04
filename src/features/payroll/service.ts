@@ -1,6 +1,9 @@
 import { AbsenceDeductionRule, AttendanceDisposition, AttendanceStatus, CompensationStatus, CompensationType, DailyPayBasis, LateDeductionRule, LeavePayrollTreatment, PayrollPeriodStatus, Prisma, Role, UndertimeDeductionRule } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { PayrollError, calculateMonthlyCompensationBase, inclusiveCalendarDays, parseCompensationType, parsePayFrequency, parsePayrollDate, validateCurrency } from './domain';
+import { calculateHourlyBasicPay } from './hourly';
+import { payrollCalendarSchema, validatePayrollCalendar } from './calendar';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { readPayrollGenerationInputs } from './generation-inputs';
 import { resolvePayrollPolicy, validateResolvedPolicyParameters } from './policy';
 import { lockPayrollEmployee, lockPayrollPeriod, payrollTransaction } from './transactions';
@@ -14,9 +17,9 @@ type PayrollDb = Prisma.TransactionClient | typeof prisma;
 async function requirePayrollAdmin(db: PayrollDb, organizationId: string, actorUserId: string) {
   const actor = await db.user.findFirst({
     where: { id: actorUserId, organizationId, role: { in: [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN] } },
-    select: { id: true },
+    select: { organization: { select: { enabledServices: true } } },
   });
-  if (!actor) throw new PayrollError('FORBIDDEN', 'Unauthorized to manage payroll.');
+  if (!actor || !hasWorkspaceService(actor.organization.enabledServices, 'PAYROLL')) throw new PayrollError('FORBIDDEN', 'Unauthorized to manage payroll.');
 }
 
 export interface CreateCompensationInput {
@@ -87,6 +90,8 @@ export async function createPayrollPeriod(input: CreatePayrollPeriodInput, db: P
   const periodEnd = parsePayrollDate(input.periodEnd, 'Period end');
   const payDate = parsePayrollDate(input.payDate, 'Pay date');
   if (periodEnd < periodStart) throw new PayrollError('INVALID_DATE_RANGE', 'Period end cannot be before period start.');
+  const organization = await db.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { payrollCalendar: true } });
+  if (organization.payrollCalendar) validatePayrollCalendar(payrollCalendarSchema.parse(organization.payrollCalendar), periodStart, periodEnd, payDate);
   if (payDate < periodStart) throw new PayrollError('INVALID_PAY_DATE', 'Pay date cannot be before the period starts.');
 
   const overlap = await db.payrollPeriod.findFirst({
@@ -148,6 +153,9 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
   if (period.status === PayrollPeriodStatus.FINALIZED) {
     throw new PayrollError('FINALIZED', 'A finalized payroll period cannot be generated again.');
   }
+  const workspace = await db.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { payrollCalendar: true } });
+  const calendar = workspace.payrollCalendar ? payrollCalendarSchema.parse(workspace.payrollCalendar) : null;
+  if (calendar) validatePayrollCalendar(calendar, period.periodStart, period.periodEnd, period.payDate);
   const policy = await resolvePayrollPolicy(input.organizationId, period.periodStart, period.periodEnd, db);
   validateResolvedPolicyParameters(policy);
 
@@ -197,7 +205,9 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
       setupError('The employee has incomplete peso-based attendance configuration. Complete all four rates in Payroll Configuration.');
       continue;
     }
-    const attendanceRequired = compensation.compensationType === CompensationType.DAILY
+    if (calendar && compensation.payFrequency !== calendar.frequency) { setupError('Match the employee pay frequency to the workspace payroll calendar.'); continue; }
+    const attendanceRequired = compensation.compensationType !== CompensationType.MONTHLY
+      || !!policy.overtimeHourlyRate
       || personalRatesPresent
       || policy.lateDeductionRule !== LateDeductionRule.NONE
       || policy.absenceDeductionRule !== AbsenceDeductionRule.NONE
@@ -223,9 +233,11 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
     const paidLeaveDates = new Set(resolvedLeaveDays.filter(day => day.payrollTreatment === LeavePayrollTreatment.PAID).map(day => dateKey(day.attendanceDate)));
     let baseAmount: Prisma.Decimal;
     let payableWorkdays: number | null = null;
+    let payableSeconds: number | null = null;
     if (compensation.compensationType === CompensationType.MONTHLY) {
       try {
         baseAmount = calculateMonthlyCompensationBase({
+          cutoffDay: calendar?.cutoff,
           baseRate: compensation.baseRate,
           payFrequency: compensation.payFrequency,
           periodStart: period.periodStart,
@@ -236,6 +248,30 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
           setupError(error.message);
           continue;
         }
+        throw error;
+      }
+    } else if (compensation.compensationType === CompensationType.HOURLY) {
+      const present = attendance.filter(day => day.attendanceStatus === AttendanceStatus.PRESENT);
+      try {
+        const credit = new Map<string, number>();
+        for (const leave of resolvedLeaveDays) {
+          if (leave.payrollTreatment !== LeavePayrollTreatment.PAID) continue;
+          const day = dateKey(leave.attendanceDate);
+          if (leave.leaveSeconds === null && leave.chargeUnits.gt(0)) throw new PayrollError('SETUP_REQUIRED', 'Review the scheduled hours for approved paid leave.');
+          credit.set(day, (credit.get(day) ?? 0) + (leave.leaveSeconds ?? 0));
+        }
+        const paidLeaveSeconds = attendance.reduce((total, day) => {
+          const leaveSeconds = credit.get(dateKey(day.attendanceDate));
+          if (!leaveSeconds || !day.scheduledStartAt || !day.scheduledEndAt) return total;
+          const scheduled = Math.max(0, (day.scheduledEndAt.getTime() - day.scheduledStartAt.getTime()) / 1000 - day.scheduledUnpaidBreakSeconds);
+          const regular = Math.max(0, (day.workedSeconds ?? 0) - (day.overtimeSeconds ?? 0));
+          return total + Math.min(Math.max(0, scheduled - regular), leaveSeconds);
+        }, 0);
+        const basic = calculateHourlyBasicPay(compensation.baseRate, present, paidLeaveSeconds);
+        payableSeconds = basic.payableSeconds;
+        baseAmount = basic.amount;
+      } catch (error) {
+        if (error instanceof PayrollError && error.code === 'SETUP_REQUIRED') { setupError(error.message); continue; }
         throw error;
       }
     } else {
@@ -280,7 +316,7 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
       lateDeductionPerMinute: compensation.lateDeductionPerMinute!,
       absenceDeductionPerDay: compensation.absenceDeductionPerDay!,
     } : null;
-    if (attendanceSummary.overtimeSeconds > 0 && !personalRates) {
+    if (attendanceSummary.overtimeSeconds > 0 && !personalRates && !policy.overtimeHourlyRate) {
       setupError('Recorded overtime requires an approved employee overtime rate in Payroll Configuration.');
       continue;
     }
@@ -300,24 +336,26 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
       rates: personalRates,
     }) : null;
     const absenceDays = attendanceSummary.absentDays;
-    const lateDeduction = personalAmounts ? personalAmounts.lateDeduction : policy.lateDeductionRule === LateDeductionRule.NONE ? new Prisma.Decimal(0)
+    const timeBased = compensation.compensationType === CompensationType.HOURLY;
+    const lateDeduction = timeBased ? new Prisma.Decimal(0) : personalAmounts ? personalAmounts.lateDeduction : policy.lateDeductionRule === LateDeductionRule.NONE ? new Prisma.Decimal(0)
       : policy.lateDeductionRule === LateDeductionRule.PER_MINUTE
         ? new Prisma.Decimal(attendanceSummary.lateSeconds).div(60).mul(policy.lateDeductionParameter!)
         : new Prisma.Decimal(attendanceSummary.lateOccurrences).mul(policy.lateDeductionParameter!);
     const dailyRate = compensation.compensationType === CompensationType.DAILY
       ? compensation.baseRate
       : scheduledWorkdays > 0 ? baseAmount.div(scheduledWorkdays) : null;
-    if (policy.absenceDeductionRule === AbsenceDeductionRule.DAILY_RATE_PER_ABSENT_DAY && !dailyRate) {
+    if (policy.absenceDeductionRule === AbsenceDeductionRule.DAILY_RATE_PER_ABSENT_DAY && !dailyRate && !timeBased) {
       setupError('A daily rate cannot be derived because the period has no scheduled payable days.');
       continue;
     }
-    const absenceDeduction = personalAmounts ? personalAmounts.absenceDeduction : policy.absenceDeductionRule === AbsenceDeductionRule.NONE ? new Prisma.Decimal(0)
+    const absencesAlreadyUnpaid = timeBased || compensation.compensationType === CompensationType.DAILY && policy.dailyPayBasis !== 'SCHEDULED_PAYABLE_DAYS';
+    const absenceDeduction = absencesAlreadyUnpaid ? new Prisma.Decimal(0) : personalAmounts ? personalAmounts.absenceDeduction : policy.absenceDeductionRule === AbsenceDeductionRule.NONE ? new Prisma.Decimal(0)
       : policy.absenceDeductionRule === AbsenceDeductionRule.DAILY_RATE_PER_ABSENT_DAY
         ? dailyRate!.mul(absenceDays)
         : new Prisma.Decimal(absenceDays).mul(policy.absenceDeductionParameter!);
     const undertimeSeconds = attendance.reduce((sum, day) => sum + (day.undertimeSeconds ?? 0), 0);
     const undertimeOccurrences = attendance.filter(day => (day.undertimeSeconds ?? 0) > 0).length;
-    const undertimeDeduction = personalAmounts ? personalAmounts.undertimeDeduction : policy.undertimeDeductionRule === UndertimeDeductionRule.NONE ? new Prisma.Decimal(0)
+    const undertimeDeduction = timeBased ? new Prisma.Decimal(0) : personalAmounts ? personalAmounts.undertimeDeduction : policy.undertimeDeductionRule === UndertimeDeductionRule.NONE ? new Prisma.Decimal(0)
       : policy.undertimeDeductionRule === UndertimeDeductionRule.PER_MINUTE
         ? new Prisma.Decimal(undertimeSeconds).div(60).mul(policy.undertimeDeductionParameter!)
         : new Prisma.Decimal(undertimeOccurrences).mul(policy.undertimeDeductionParameter!);
@@ -332,11 +370,13 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
       setupError('Configured deductions exceed gross pay for this employee.');
       continue;
     }
+    const overtimeRate = personalRates?.overtimePayPerHour ?? policy.overtimeHourlyRate;
+    const overtimePay = personalAmounts?.overtimePay ?? new Prisma.Decimal(attendanceSummary.overtimeSeconds).mul(overtimeRate ?? 0).div(3600).toDecimalPlaces(2);
     let integrated: Awaited<ReturnType<typeof calculateIntegratedPayroll>>;
     try {
       integrated = await calculateIntegratedPayroll(db, {
         organizationId: input.organizationId, employeeId: employee.id, period, compensation, baseAmount,
-        companyDeductions, overtimePay: personalAmounts?.overtimePay ?? new Prisma.Decimal(0),
+        companyDeductions, overtimePay,
       });
     } catch (error) {
       if (error instanceof PayrollError && error.code === 'SETUP_REQUIRED') { setupError(error.message); continue; }
@@ -365,19 +405,19 @@ async function generateInTransaction(input: GeneratePayrollInput, db: Prisma.Tra
       employee: { id: employee.id, employeeNumber: employee.employeeNumber, name: employeeName },
       compensation: { id: compensation.id, type: compensation.compensationType, rate: compensation.baseRate.toFixed(2), payFrequency: compensation.payFrequency, currency: compensation.currency },
       policy: policySnapshot,
-      calculation: { baseAmount: amount, payableWorkdays, grossAmount: grossAmount.toFixed(2), totalDeductions: totalDeductions.toFixed(2), netAmount: netAmount.toFixed(2), attendanceAffectsPay: attendanceRequired && (personalRatesPresent || !policy.isDefault), leaveAffectsPay: policy.dailyPayBasis === DailyPayBasis.PRESENT_PLUS_PAID_LEAVE },
+      calculation: { baseAmount: amount, payableWorkdays, payableSeconds, grossAmount: grossAmount.toFixed(2), totalDeductions: totalDeductions.toFixed(2), netAmount: netAmount.toFixed(2), attendanceAffectsPay: timeBased || attendanceRequired && (personalRatesPresent || !policy.isDefault), leaveAffectsPay: timeBased || policy.dailyPayBasis === DailyPayBasis.PRESENT_PLUS_PAID_LEAVE },
       statutory: integrated.snapshot,
       attendanceSummary,
       // Snapshot the actual attendance facts used by this calculation. Do not
       // derive an official historical report from later-edited live attendance.
       attendanceDailyRecords: attendance.map(day => ({
         date: dateKey(day.attendanceDate), status: day.attendanceStatus,
-        disposition: day.disposition, lateSeconds: day.lateSeconds ?? 0,
+        disposition: day.disposition, workedSeconds: day.workedSeconds, lateSeconds: day.lateSeconds ?? 0,
         undertimeSeconds: day.undertimeSeconds ?? 0, overtimeSeconds: day.overtimeSeconds ?? 0,
       })),
       // Additional display evidence: actual payroll monetary amounts remain authoritative.
-      attendanceRateBasis: { absenceDailyRate: dailyRate?.toFixed(6) ?? null, overtimeHourlyRate: personalRates?.overtimePayPerHour.toFixed(2) ?? null, overtimeAmount: personalAmounts?.overtimePay.toFixed(2) ?? null },
-      attendanceEvidence: attendanceRequired ? payrollAttendanceEvidence(attendance, personalRates ? 'v2' : 'v1') : null,
+      attendanceRateBasis: { absenceDailyRate: dailyRate?.toFixed(6) ?? null, overtimeHourlyRate: overtimeRate?.toFixed(2) ?? null, overtimeAmount: overtimeRate ? overtimePay.toFixed(2) : null },
+      attendanceEvidence: attendanceRequired ? payrollAttendanceEvidence(attendance, timeBased ? 'v3' : overtimeRate ? 'v2' : 'v1') : null,
       leaveSummary,
       leaveEvidence: payrollLeaveEvidence(leaveDays),
     } satisfies Prisma.InputJsonObject;

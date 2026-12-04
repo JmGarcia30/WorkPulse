@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceRouteAllowed } from '@/lib/tenant/services';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -20,7 +22,7 @@ export interface EmployeeNavItem {
   icon: typeof LayoutDashboard;
 }
 
-export const employeeNavLinks: EmployeeNavItem[] = [
+const employeeNavLinks: EmployeeNavItem[] = [
   { href: '/employee', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/employee/attendance', label: 'Attendance', icon: Clock3 },
   { href: '/employee/leave', label: 'Leave', icon: CalendarDays },
@@ -30,12 +32,12 @@ export const employeeNavLinks: EmployeeNavItem[] = [
   { href: '/employee/profile', label: 'Profile', icon: UserRound },
 ];
 
-export function EmployeeNav({ onNavigate, canReturnToHr = false }: { onNavigate?: () => void; canReturnToHr?: boolean }) {
+export function EmployeeNav({ onNavigate, canReturnToHr = false, services }: { onNavigate?: () => void; canReturnToHr?: boolean; services?: string[] }) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Employee navigation" className="space-y-1 pl-[26px] pr-3 py-2">
-      {employeeNavLinks.map(({ href, label, icon: Icon }) => {
+      {employeeNavLinks.filter(link => workspaceRouteAllowed(services, link.href)).map(({ href, label, icon: Icon }) => {
         const active = isRouteActive(href, pathname);
         return (
           <Link

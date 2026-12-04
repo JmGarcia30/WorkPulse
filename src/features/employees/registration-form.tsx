@@ -6,8 +6,8 @@ import { TenantLink } from '@/components/ui/TenantLink';
 
 type ExistingAccount = { id:string;name:string;email:string;role:string };
 type WorkforceDefaults = { departments: string[]; jobPositions: string[]; employmentTypes: string[]; defaultPayFrequency: string | null };
-export function EmployeeRegistrationForm({ registrationKey, managementRoles, existingAccounts, workforce }: {
-  registrationKey: string; managementRoles: boolean; existingAccounts: ExistingAccount[]; workforce?: WorkforceDefaults | null;
+export function EmployeeRegistrationForm({ registrationKey, managementRoles, existingAccounts, workforce, selfService = true, saga = false }: {
+  registrationKey: string; managementRoles: boolean; existingAccounts: ExistingAccount[]; workforce?: WorkforceDefaults | null; selfService?: boolean; saga?: boolean;
 }) {
   const listPrefix = useId();
   const lists = { department: workforce?.departments, jobTitle: workforce?.jobPositions, employmentType: workforce?.employmentTypes };
@@ -50,14 +50,14 @@ export function EmployeeRegistrationForm({ registrationKey, managementRoles, exi
         <label className="wp-label">Category<select className="wp-input mt-2" name="employmentCategory"><option value="NON_TEACHING">Non-teaching</option><option value="TEACHING">Teaching</option></select></label>
         <label className="wp-label">Employment type<input className="wp-input mt-2" name="employmentType" maxLength={100} list={lists.employmentType?.length ? listPrefix + 'employmentType' : undefined} placeholder="e.g. Full-time" required/></label>
         <label className="wp-label">Contract salary (PHP)<input className="wp-input mt-2" name="salary" type="number" min="0.01" step="0.01" max="9999999999.99" required/></label>
-        <label className="wp-label">Pay frequency<select className="wp-input mt-2" name="payFrequency" defaultValue={workforce?.defaultPayFrequency ?? 'MONTHLY'}><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Biweekly</option><option value="ANNUAL">Annual</option><option value="HOURLY">Hourly</option></select></label>
+        <label className="wp-label">Pay frequency<select className="wp-input mt-2" name="payFrequency" defaultValue={workforce?.defaultPayFrequency ?? 'MONTHLY'}><option value="MONTHLY">Monthly</option><option value="SEMI_MONTHLY">Semi-monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Biweekly</option><option value="ANNUAL">Annual</option>{workforce?.defaultPayFrequency === 'HOURLY' && <option value="HOURLY">Hourly (existing record)</option>}</select></label>
       </div>
       <p className="text-sm text-[var(--wp-text-muted)]">Register existing employees using their actual employment details. Payroll compensation, schedules, statutory information and opening balances still require the existing payroll setup and review.</p>
       <details><summary className="cursor-pointer font-semibold">Probationary employment details</summary><div className="mt-3 space-y-3">
-        <label className="wp-label block">SAGA teaching probation end date<input className="wp-input mt-2" type="date" name="probationEndDate"/></label>
+        {saga && <label className="wp-label block">SAGA teaching probation end date<input className="wp-input mt-2" type="date" name="probationEndDate"/></label>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="probationStandardsConfirmed" value="yes"/>For probationary employment, I verified the existing agreed contract and standards communicated at engagement. The current organization probation policy applies; this registration does not grant a new probation period.</label>
       </div></details>
-      <div className="space-y-4 border-t pt-5">
+      {selfService ? <div className="space-y-4 border-t pt-5">
         <div className="space-y-1">
           <h2 className="font-semibold">Employee WorkPulse access</h2>
           <p className="text-sm text-[var(--wp-text-muted)]">
@@ -112,7 +112,7 @@ export function EmployeeRegistrationForm({ registrationKey, managementRoles, exi
             ? 'The existing account keeps its current login; no new activation email is sent.'
             : 'Send an activation email for a new active employee account. Inactive employees receive no invitation.'}
         </label>
-      </div>
+      </div> : <input type="hidden" name="role" value="EMPLOYEE" />}
       <label className="wp-label block">Registration reason / record reference<textarea className="wp-input mt-2" name="registrationReason" maxLength={1000} required/></label>
       <button className="wp-button-primary" disabled={pending}>{pending ? 'Registering...' : 'Register employee'}</button>
     </fieldset>

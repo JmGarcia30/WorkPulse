@@ -3,7 +3,6 @@ import Image from 'next/image';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db/prisma';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
-import { approvedPlan } from '@/features/subscriptions/approved-plans';
 import { draftConfiguration } from '@/features/organization-onboarding/schema';
 import { nextSection, sessionCookie, verifiedApplication } from '@/features/organization-onboarding/drafts';
 import { WorkspaceWizard } from '@/features/organization-onboarding/wizard';
@@ -13,10 +12,6 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const requested = Number((await searchParams).step);
   const possible = application ? nextSection(application.configuration) : 1;
   const step = Number.isInteger(requested) && requested >= 1 ? Math.min(requested, possible) : possible;
-  const plans = application?.status === 'DRAFT' && step === 4
-    ? (await prisma.subscriptionPlan.findMany({ where: { active: true }, select: {
-      tier: true, name: true, description: true, monthlyPriceMinor: true, yearlyPriceMinor: true,
-    }, orderBy: { tier: 'asc' } })).map(approvedPlan) : [];
 
   return <main className="min-h-screen bg-[#f8f6f4] px-4 pb-10 pt-6 text-slate-950">
     <header className="mx-auto mb-5 flex max-w-4xl items-center justify-between gap-3">
@@ -30,8 +25,8 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         <Link className="text-sm font-semibold text-[#7a0000] underline" href="/register/verify">Return to email verification</Link>
       </div> : application.status === 'DRAFT' ? <WorkspaceWizard key={step} step={step}
         draft={draftConfiguration.parse(application.configuration)} name={application.registration.companyName} email={application.registration.email}
-        workspace={workspaceActivationOrigin(application.slug)} plans={plans}
-        savedLogo={step === 2 && application.logo && application.logoMimeType
+        workspace={workspaceActivationOrigin(application.slug)}
+        savedLogo={step === 3 && application.logo && application.logoMimeType
           ? 'data:' + application.logoMimeType + ';base64,' + Buffer.from(application.logo).toString('base64') : undefined} />
       : <section className="space-y-4">
         <p className="text-sm font-medium text-[#7a0000]">{application.registration.companyName}</p>

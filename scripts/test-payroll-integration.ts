@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { createEmployeeCompensation, createPayrollPeriod, generatePayroll } from '../src/features/payroll/service';
 import { savePayrollStatutoryInput, savePayrollTaxOpening, type StatutoryPayrollInput } from '../src/features/payroll/statutory-inputs';
 import { assessPayrollPeriod, finalizePayrollPeriod, movePayrollPeriodToReview } from '../src/features/payroll/review';
+import { validatePayrollCalendar } from '../src/features/payroll/calendar';
 import { createPayrollPolicy } from '../src/features/payroll/policy';
 import { calculateMonthlyCompensationBase } from '../src/features/payroll/domain';
 
@@ -22,14 +23,14 @@ export async function organization(db: Db) {
   return { organizationId: org.id, actorUserId: hr.id };
 }
 type Scope = Awaited<ReturnType<typeof organization>>;
-export async function employee(db: Db, scope: Scope, frequency: 'MONTHLY' | 'SEMI_MONTHLY' = 'MONTHLY', salary = '35000') {
+export async function employee(db: Db, scope: Scope, frequency: 'MONTHLY' | 'SEMI_MONTHLY' = 'MONTHLY', salary = '35000', hourlyRate?: string) {
   const suffix = marker();
   const job = await db.job.create({ data: { organizationId: scope.organizationId, title: 'Payroll fixture', slug: `payroll2b-${suffix}`, department: 'Test', employmentType: 'Full-time', location: 'Test', description: 'Test', responsibilities: 'Test', qualifications: 'Test', requirements: 'Test', category: 'NON_TEACHING', status: 'DRAFT' } });
   const applicant = await db.applicant.create({ data: { firstName: 'Payroll', lastName: suffix, email: `payroll2b-employee-${suffix}@example.test`, phone: '0' } });
   const application = await db.application.create({ data: { applicantId: applicant.id, jobId: job.id, status: 'HIRED', coverLetter: 'Payroll 2B fixture' } });
   const person = await db.employee.create({ data: { organizationId: scope.organizationId, applicantId: applicant.id, sourceApplicationId: application.id, employeeNumber: `2B-${suffix}`, firstName: 'Payroll', lastName: suffix, email: applicant.email, phone: '0', createdById: scope.actorUserId } });
   const employment = await db.employmentRecord.create({ data: { employeeId: person.id, jobTitle: 'Test', department: 'Test', employmentCategory: 'NON_TEACHING', employmentType: 'Full-time', hireDate: date('2026-01-01'), startDate: date('2026-01-01'), effectiveFrom: date('2026-01-01'), employmentStatus: 'REGULAR', salary, payFrequency: frequency, createdById: scope.actorUserId } });
-  const compensation = await createEmployeeCompensation({ ...scope, employeeId: person.id, compensationType: 'MONTHLY', baseRate: salary, payFrequency: frequency, currency: 'PHP', effectiveFrom: '2026-01-01' }, db);
+  const compensation = await createEmployeeCompensation({ ...scope, employeeId: person.id, compensationType: hourlyRate ? 'HOURLY' : 'MONTHLY', baseRate: hourlyRate ?? salary, payFrequency: frequency, currency: 'PHP', effectiveFrom: '2026-01-01' }, db);
   return { ...person, compensation, employment };
 }
 export function payload(salary = '35000'): StatutoryPayrollInput {
@@ -57,7 +58,52 @@ async function finalize(db: Db, scope: Scope, payrollPeriodId: string) {
 }
 const snap = (value: Prisma.JsonValue | null) => value as unknown as { statutory: { employeeStatutoryDeductions: Record<string, string>; birWithholding: string; taxableCompensation: string; employerContributions: Record<string, { counterpart: string; employerOnly: string }>; companyPolicyTotal: string; bir: { nonTaxableBenefits: string }; yearToDateBefore: { taxableCompensation: string } } };
 
+async function hourlyCase(db: Db) {
+  const scope = await organization(db);
+  await db.organization.update({ where: { id: scope.organizationId }, data: {
+    enabledServices: ['HR', 'ATTENDANCE', 'PAYROLL'],
+    payrollCalendar: { frequency: 'MONTHLY', cutoff: 15, lag: 3, anchor: null },
+  } });
+  const person = await employee(db, scope, 'MONTHLY', '35000', '200');
+  await rejects(() => period(db, scope), 'INVALID_PAY_DATE');
+  const run = await period(db, scope, '2026-09-01', '2026-09-30', '2026-10-03');
+  await setup(db, scope, person, run.id);
+  await db.organizationPayrollPolicy.create({ data: {
+    organizationId: scope.organizationId, effectiveFrom: date('2026-01-01'), version: 1,
+    createdById: scope.actorUserId, overtimeHourlyRate: '250', lateDeductionRule: 'PER_MINUTE', lateDeductionParameter: '2',
+  } });
+  await db.dailyAttendanceRecord.createMany({ data: Array.from({ length: 30 }, (_, index) => ({
+    organizationId: scope.organizationId, employeeId: person.id, employmentRecordId: person.employment.id,
+    attendanceDate: new Date(Date.UTC(2026, 8, index + 1)), timeZoneSnapshot: 'UTC', attendanceStatus: 'PRESENT',
+    workedSeconds: index ? 27000 : 28800, overtimeSeconds: index ? 0 : 1800, lateSeconds: 600,
+    lastCalculatedAt: date('2026-09-30'),
+  })) });
+  const input = { ...scope, payrollPeriodId: run.id };
+  const count = await db.dailyAttendanceRecord.count({ where: { organizationId: scope.organizationId, employeeId: person.id } });
+  check(count === 30, 'hourly fixture contains every calendar day: ' + count);
+  const generated = await generatePayroll(input, db);
+  check(generated.createdCount === 1, 'hourly calculation uses reviewed statutory bases: ' + generated.setupErrors.map(item => item.message).join(' '));
+  const entry = await db.payrollEntry.findFirstOrThrow({ where: { organizationId: scope.organizationId } });
+  check(entry.baseAmount.eq('45000') && entry.grossAmount.eq('45125'), 'hourly pay uses actual regular hours and approved overtime without duplicate late deductions');
+  const attendance = { organizationId: scope.organizationId, employeeId: person.id, attendanceDate: date('2026-09-01') };
+  await movePayrollPeriodToReview(input, db);
+  await db.dailyAttendanceRecord.updateMany({ where: attendance, data: { workedSeconds: 28801 } });
+  check(!(await assessPayrollPeriod(scope.organizationId, run.id, db)).canFinalize, 'changing worked seconds invalidates hourly review');
+  await db.dailyAttendanceRecord.updateMany({ where: attendance, data: { workedSeconds: 28800 } });
+  const review = await assessPayrollPeriod(scope.organizationId, run.id, db);
+  check(review.canFinalize, 'hourly payroll can finalize after attendance and statutory review: ' + review.issues.map(item => item.message).join(' '));
+  await finalizePayrollPeriod({ ...input, confirmation: 'FINALIZE' }, db);
+  const finalized = await db.payrollEntry.findUniqueOrThrow({ where: { id: entry.id } });
+  const snapshot = finalized.calculationSnapshot as Prisma.JsonObject;
+  check(finalized.status === 'FINALIZED' && (snapshot.calculation as Prisma.JsonObject).payableSeconds === 810000, 'finalized hourly snapshot retains the payable hours for payslips');
+}
+
 async function rollbackCases(db: Db) {
+  const calendar = { frequency: 'SEMI_MONTHLY', cutoff: 14, lag: 2, secondLag: 5, anchor: null } as const;
+  validatePayrollCalendar(calendar, date('2028-02-01'), date('2028-02-14'), date('2028-02-16'));
+  validatePayrollCalendar(calendar, date('2028-02-15'), date('2028-02-29'), date('2028-03-05'));
+  check(true, 'custom first cutoff and separate month-end payday resolve across leap February');
+  await hourlyCase(db);
   const scope = await organization(db), other = await organization(db);
   const a = await employee(db, scope), b = await employee(db, scope), c = await employee(db, other);
   const p = await period(db, scope), q = await period(db, other);

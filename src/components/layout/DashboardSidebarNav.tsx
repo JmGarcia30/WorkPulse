@@ -15,6 +15,7 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
+import { workspaceRouteAllowed } from '@/lib/tenant/services';
 import { Role } from '@prisma/client';
 import {
   isChildRouteActive,
@@ -35,9 +36,11 @@ type SectionItem = {
 export function DashboardSidebarNav({
   role,
   onNavigate,
+  services,
 }: {
   role: Role;
   orgSlug?: string;
+  services?: string[];
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -101,13 +104,16 @@ export function DashboardSidebarNav({
       ...(hrAccess ? [{
         href: '/dashboard/organization', label: 'Settings', icon: Settings, sectionPrefix: '/dashboard/settings', children: [
           { href: '/dashboard/organization', label: 'Organization Settings' },
+          ...(services?.length ? [{ href: '/dashboard/organization/services', label: 'Workspace Services' }] : []),
           { href: '/dashboard/settings/email-integration', label: 'Email Integration' },
           { href: '/dashboard/settings/exit', label: 'Resignation Notice Policy' },
           { href: '/dashboard/settings/retention', label: 'Data Retention' },
         ]
       }] : [{ href: '/dashboard/organization', label: 'Organization Settings', icon: Settings }]),
-    ],
-    [hrAccess]
+    ].filter(section => workspaceRouteAllowed(services, section.href)).map(section => ({
+      ...section, children: section.children?.filter(child => workspaceRouteAllowed(services, child.href)),
+    })),
+    [hrAccess, services]
   );
 
   // Manual toggle state overrides. Keys are section.label.
@@ -269,7 +275,7 @@ export function DashboardSidebarNav({
         );
       })}
 
-      {role === Role.HR_ADMIN && (
+      {role === Role.HR_ADMIN && workspaceRouteAllowed(services, '/dashboard/my-ess') && (
         <div className="pt-1">
           <div className="wp-sidebar-divider -ml-[2px] mr-3 my-3" aria-hidden="true" />
           <Link

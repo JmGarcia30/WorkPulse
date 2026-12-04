@@ -1,4 +1,5 @@
 import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
+import { ServiceRequestReview } from '@/features/organization-onboarding/service-request-review';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
@@ -22,6 +23,7 @@ export default async function PlatformOrganizationPage({ params }: { params: Pro
     prisma.organizationSlugAlias.findMany({ where: { organizationId: id, slug: { not: org.slug } }, select: { slug: true }, orderBy: [{ createdAt: 'desc' }, { slug: 'asc' }], take: 20 }),
   ]);
   return <div className="platform-section-gap">
+    <ServiceRequestReview organizationId={id} />
     <Link href="/platform/organizations" className="platform-page-back"><ArrowLeft size={14} aria-hidden="true"/> Back to organizations</Link>
     <div className="platform-page-heading">
       <div><p className="platform-eyebrow">Organization Management</p><h1 className="platform-title">{org.name}</h1><p className="platform-description">Manage workspace details and recruitment access. Employee data stays private to HR.</p></div>

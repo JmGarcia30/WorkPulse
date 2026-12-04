@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import { canManageJobs, canUpdateApplicationStatus } from '@/lib/permissions/rbac';
 import {
   JobStatus,
@@ -31,7 +31,7 @@ function slugify(text: string): string {
 }
 
 export async function createJobAction(formData: FormData): Promise<void> {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) {
     redirect('/dashboard/hiring/jobs?error=unauthorized');
   }
@@ -134,7 +134,7 @@ export async function createJobAction(formData: FormData): Promise<void> {
 }
 
 export async function updateJobAction(jobId: string, formData: FormData): Promise<void> {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) {
     redirect('/dashboard/hiring/jobs?error=unauthorized');
   }
@@ -229,7 +229,7 @@ export async function updateJobAction(jobId: string, formData: FormData): Promis
 }
 
 export async function publishJobAction(jobId: string) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) {
     return { error: 'Unauthorized to publish jobs.' };
   }
@@ -271,7 +271,7 @@ export async function publishJobAction(jobId: string) {
 }
 
 export async function closeJobAction(jobId: string): Promise<{success?: boolean; error?: string}> {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) return { error: 'You are not authorized to close this posting.' };
 
   try {
@@ -296,7 +296,7 @@ export async function closeJobAction(jobId: string): Promise<{success?: boolean;
 }
 
 export async function archiveJobAction(jobId: string): Promise<{success?: boolean; error?: string}> {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) return { error: 'You are not authorized to archive this posting.' };
   try {
     await enforceJobMutationBudget(prisma, user);
@@ -311,7 +311,7 @@ export async function archiveJobAction(jobId: string): Promise<{success?: boolea
 }
 
 export async function reuseJobAction(jobId: string, requestId: string): Promise<{jobId?: string; error?: string}> {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageJobs(user)) return { error: 'You are not authorized to reuse this posting.' };
   try {
     await enforceJobMutationBudget(prisma, user);
@@ -328,7 +328,7 @@ export async function updateApplicationStatusAction(
   applicationId: string,
   newStatus: ApplicationStatus
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canUpdateApplicationStatus(user)) {
     return { error: 'Unauthorized to update application status.' };
   }
@@ -345,7 +345,7 @@ export async function updateApplicationStatusAction(
 
 /** Read-only, tenant-scoped restrictions for both the board and profile controller. */
 export async function getApplicationTransitionOptionsAction(applicationId: string) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canUpdateApplicationStatus(user)) return { error: 'Unauthorized to view stage restrictions.' };
   const application = await prisma.application.findFirst({
     where: { id: applicationId, job: { organizationId: user.organizationId } },

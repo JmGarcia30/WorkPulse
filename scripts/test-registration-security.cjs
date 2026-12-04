@@ -78,11 +78,13 @@ module.exports = async function testRegistrationSecurity(db) {
     const application = await verifiedApplication(db, session);
     const data = {
       profile: { industry: 'Education', size: '11–50', address: 'Local Test Address', contactEmail: email, phone: '+63912345678', timeZone: 'Asia/Manila' },
+      services: ['HR', 'ATTENDANCE', 'PAYROLL', 'LEAVE'],
       branding: { primaryColor: '#17324D', accentColor: '#167D77' },
       workforce: { departments: ['School Operations'], positions: ['Coordinator'], employmentTypes: ['Full-time'], days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', breakStart: '12:00' },
       policies: { graceMinutes: 10, payFrequency: 'SEMI_MONTHLY', dailyPayBasis: 'SCHEDULED_PAYABLE_DAYS', paidLeave: [], unpaidLeave: [], careersEnabled: false, planTier: 'BASIC' },
     };
     await saveApplicationSection(db, session, 'profile', data.profile);
+    await saveApplicationSection(db, session, 'services', data.services);
     const fakePng = new File([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0])], 'logo.png', { type: 'image/png' });
     await assert.rejects(saveApplicationSection(db, session, 'branding', data.branding, fakePng), /valid PNG/);
     const oversized = new File([Buffer.alloc(512 * 1024 + 1)], 'logo.png', { type: 'image/png' });

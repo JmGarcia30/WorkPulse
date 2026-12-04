@@ -1,4 +1,5 @@
 import 'server-only';
+import { workspaceRouteAllowed } from '@/lib/tenant/services';
 import { prisma } from '@/lib/db/prisma';
 import { daysUntilJobDeadline, jobClosingDateString } from '@/features/hiring/job-deadline';
 import { Role, JobStatus, LeaveRequestStatus } from '@prisma/client';
@@ -18,7 +19,7 @@ export async function listHrNotifications(actor: Context, now: Date = new Date()
   if (actor.role !== Role.HR_ADMIN && actor.role !== Role.ORGANIZATION_ADMIN) return [];
   const since = new Date(now.getTime() - 14 * 86400000);
   const [organization, applications, leaves, jobs, payroll, closeEvents] = await Promise.all([
-    prisma.organization.findUnique({ where: { id: actor.organizationId }, select: { timeZone: true } }),
+    prisma.organization.findUnique({ where: { id: actor.organizationId }, select: { timeZone: true, enabledServices: true } }),
     prisma.application.findMany({
       where: { job: { organizationId: actor.organizationId }, appliedAt: { gte: since } },
       select: { id: true, appliedAt: true, job: { select: { title: true } } },
@@ -77,16 +78,17 @@ export async function listHrNotifications(actor: Context, now: Date = new Date()
   }
   // Fetch only receipt keys for visible source records; old receipts cannot
   // crowd out current unread state as an organization grows.
-  const readReceipts = items.length ? await prisma.hrNotificationRead.findMany({
+  const visible = items.filter(item => workspaceRouteAllowed(organization.enabledServices, item.href));
+  const readReceipts = visible.length ? await prisma.hrNotificationRead.findMany({
     where: {
       organizationId: actor.organizationId,
       userId: actor.userId,
-      notificationKey: { in: items.map(item => item.key) },
+      notificationKey: { in: visible.map(item => item.key) },
     },
     select: { notificationKey: true },
   }) : [];
   const readKeys = new Set(readReceipts.map(row => row.notificationKey));
-  return items.map(item => ({ ...item, read: readKeys.has(item.key) }))
+  return visible.map(item => ({ ...item, read: readKeys.has(item.key) }))
     .sort((a, b) => Number(a.read) - Number(b.read) || b.createdAt.localeCompare(a.createdAt))
     .slice(0, 80);
 }

@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { classifyRequestHost, databaseSlugForTenant, discoveryOrigin, normalizeHostname, publicOrigin, requestAuthority, rootDomain, tenantOrigin, usesTemporaryPathTenancy } from '@/lib/tenant/host';
+import { workspaceRouteAllowed } from '@/lib/tenant/services';
 import { prisma } from '@/lib/db/prisma';
 import { ROUTING_CONTEXT_HEADER, signRoutingContext } from '@/lib/tenant/routing-context';
 
 const sessionCookieNames = ['__Host-workpulse_session', 'workpulse_session'];
 const pathTenantCookie = 'workpulse_path_tenant';
 
-type RoutedOrganization = { id: string; slug: string };
+type RoutedOrganization = { id: string; slug: string; enabledServices?: string[] };
 function cleanRequestHeaders(request: NextRequest, organization?: RoutedOrganization | null, mode: 'subdomain' | 'saga-path' | 'shared-path' = 'subdomain') {
   const headers = new Headers(request.headers);
   headers.delete('x-workpulse-tenant-slug');
@@ -31,7 +32,7 @@ function requestUrl(request: NextRequest) {
 }
 
 function pathTenantResponse(request: NextRequest, internalPathname: string, tenantSlug: string, organization: RoutedOrganization | null, mode: 'saga-path' | 'shared-path' = 'saga-path') {
-  if (!organization) return new NextResponse('Workspace not found.', { status: 404 });
+  if (!organization || !workspaceRouteAllowed(organization.enabledServices, internalPathname)) return new NextResponse('Workspace route not found.', { status: 404 });
   // Keep Next's internal origin for rewrites. Changing it to the public Host
   // can turn a local rewrite into an external request and discard its context.
   const url = request.nextUrl.clone();
@@ -81,6 +82,8 @@ export async function proxy(request: NextRequest) {
   // accept writes or resolve authentication under a previous tenant identifier.
   if (classification.kind === 'public' && pathname.startsWith('/careers/') && /^[a-z0-9-]+$/.test(pathname.split('/')[2])) {
     const oldSlug = pathname.split('/')[2];
+    const careerTenant = await prisma.organization.findUnique({ where: { slug: oldSlug }, select: { enabledServices: true } });
+    if (!workspaceRouteAllowed(careerTenant?.enabledServices, pathname)) return new NextResponse('Workspace route not found.', { status: 404 });
     const alias = await prisma.organizationSlugAlias.findUnique({
       where: { slug: oldSlug },
       select: { organization: { select: { slug: true } } },
@@ -107,7 +110,7 @@ export async function proxy(request: NextRequest) {
       const tenantSlug = shared[1], suffix = shared[2] || '/';
       const invalid = new Set(['saga', 'st-aloysius', 'platform', 'register', 'w']);
       if (invalid.has(tenantSlug)) return new NextResponse('Workspace not found.', { status: 404 });
-      const org = await prisma.organization.findUnique({ where: { slug: tenantSlug }, select: { id: true, slug: true } });
+      const org = await prisma.organization.findUnique({ where: { slug: tenantSlug }, select: { id: true, slug: true, enabledServices: true } });
       if (!org) {
         const alias = await prisma.organizationSlugAlias.findUnique({
           where: { slug: tenantSlug }, select: { organization: { select: { slug: true } } },
@@ -149,7 +152,7 @@ export async function proxy(request: NextRequest) {
     const sharedApiPath = pathname.startsWith('/api/') && !pathname.startsWith('/api/email-integration/google/');
     const sharedEntryPath = pathname === '/login' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname.startsWith('/dashboard') || pathname.startsWith('/employee');
     if (remembered && remembered !== 'saga' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(remembered) && (sharedApiPath || sharedEntryPath)) {
-      const org = await prisma.organization.findUnique({ where: { slug: remembered }, select: { id: true, slug: true } });
+      const org = await prisma.organization.findUnique({ where: { slug: remembered }, select: { id: true, slug: true, enabledServices: true } });
       if (!org) {
         // Fail closed for APIs. On interactive pages, discard the orphaned
         // selection and return to workspace discovery instead of a dead end.
@@ -174,7 +177,7 @@ export async function proxy(request: NextRequest) {
   // tenant request must also map to a persisted organization before any route.
   const needsSaga = usesPathTenancy && (pathname === '/saga' || pathname.startsWith('/saga/') || request.cookies.get(pathTenantCookie)?.value === 'saga');
   const slug = classification.kind === 'tenant' ? databaseSlugForTenant(classification.slug) : needsSaga ? databaseSlugForTenant('saga') : null;
-  const organization = slug ? await prisma.organization.findUnique({ where: { slug }, select: { id: true, slug: true } }) : null;
+  const organization = slug ? await prisma.organization.findUnique({ where: { slug }, select: { id: true, slug: true, enabledServices: true } }) : null;
   if (slug && !organization) {
     if (classification.kind === 'tenant') {
       const alias = await prisma.organizationSlugAlias.findUnique({
@@ -288,6 +291,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (classification.kind === 'tenant') {
+    if (!workspaceRouteAllowed(tenantOrganization?.enabledServices, pathname)) return new NextResponse('Workspace route not found.', { status: 404 });
     if (pathname === '/') {
       const url = request.nextUrl.clone(); url.pathname = '/tenant-entry';
       return NextResponse.rewrite(url, { request: { headers: cleanRequestHeaders(request, tenantOrganization) } });

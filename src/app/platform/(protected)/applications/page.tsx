@@ -45,13 +45,13 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
     </form>
     <div className="overflow-x-auto rounded-xl border bg-white">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50"><tr>{['Organization', 'Administrator', 'Plan', 'Submitted (UTC)', ''].map(heading => <th key={heading} className="p-3">{heading}</th>)}</tr></thead>
+        <thead className="bg-slate-50"><tr>{['Organization', 'Administrator', 'Access', 'Submitted (UTC)', ''].map(heading => <th key={heading} className="p-3">{heading}</th>)}</tr></thead>
         <tbody>{applications.map(item => <tr key={item.registrationId} className="border-t">
           <th scope="row" className="p-3 font-medium">{item.registration.companyName}
             {indicators.has(registrationFingerprint(item.registration.email, 'email')) && <span className="mt-1 block text-xs text-amber-800">Suspicious activity recorded</span>}
           </th>
           <td className="p-3">{item.registration.administratorName}<br />{item.registration.email}</td>
-          <td className="p-3">{item.planTier && label(item.planTier)}</td>
+          <td className="p-3">{item.planTier ? label(item.planTier) : 'Requested services'}</td>
           <td className="p-3">{item.submittedAt?.toISOString().slice(0, 10)}</td>
           <td className="p-3"><Link className="font-medium text-[#7a0000] underline" href={'/platform/applications/' + item.registrationId}>Review</Link></td>
         </tr>)}</tbody>

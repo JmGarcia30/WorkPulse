@@ -474,6 +474,7 @@ enum LeaveAttendanceSyncStatus {
 enum CompensationType {
   MONTHLY
   DAILY
+  HOURLY
 }
 
 enum CompensationStatus {
@@ -820,6 +821,9 @@ model Organization {
   jobPositions         String[] @default([])
   employmentTypes      String[] @default([])
   defaultPayFrequency  PayFrequency?
+  enabledServices      String[] @default([])
+  requestedServices    String[] @default([])
+  payrollCalendar      Json?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -1350,6 +1354,7 @@ model Employee {
   sourceApplicationId String?        @unique
   applicantId         String?
   registrationKey     String?        @unique
+  registrationFingerprint String?
   employeeNumber      String
   firstName           String
   lastName            String
@@ -1671,6 +1676,7 @@ model OrganizationPayrollPolicy {
   absenceDeductionParameter   Decimal?               @db.Decimal(12, 4)
   undertimeDeductionRule      UndertimeDeductionRule @default(NONE)
   undertimeDeductionParameter Decimal?               @db.Decimal(12, 4)
+  overtimeHourlyRate          Decimal? @db.Decimal(12, 4)
   roundingRule                PayrollRoundingRule    @default(STANDARD_2_DECIMAL)
   createdById                 String
   createdAt                   DateTime               @default(now())

@@ -3,9 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { hashActivationToken, isActivationTokenFormatValid } from '@/features/employee-self-service/activation';
 import { validateBrandImage } from '@/features/organization-branding/assets';
-import { approvedPlans } from '@/features/subscriptions/approved-plans';
 import sharp from 'sharp';
-import { configuration, consentVersion, defaults, draftConfiguration, sections, type Configuration, type Section } from './schema';
+import { configuration, consentVersion, draftConfiguration, sections, type Configuration, type Section } from './schema';
 
 export const sessionSeconds = 7 * 24 * 60 * 60;
 export const logoLimit = 512 * 1024;
@@ -46,8 +45,8 @@ export function verifiedApplication(db: PrismaClient | Prisma.TransactionClient,
 
 export function nextSection(draft: unknown) {
   const parsed = draftConfiguration.parse(draft);
-  const missing = sections.findIndex(section => !parsed[section]);
-  return missing < 0 ? 5 : missing + 1;
+  const missing = sections.findIndex(section => !parsed[section] || (section === 'workforce' && parsed.services?.includes('ATTENDANCE') && !parsed.workforce?.days.length));
+  return missing < 0 ? sections.length + 1 : missing + 1;
 }
 
 async function updateDraft(db: PrismaClient, token: string, work: (tx: Prisma.TransactionClient, application: NonNullable<Awaited<ReturnType<typeof verifiedApplication>>>) => Promise<void>) {
@@ -84,12 +83,9 @@ export async function submitWorkspaceApplication(db: PrismaClient, token: string
   if (!consent) throw new ApplicationError('Confirm the application terms and privacy notice.');
   await updateDraft(db, token, async (tx, application) => {
     const data = configuration.parse(application.configuration);
-    const plan = await tx.subscriptionPlan.findUnique({ where: { tier: data.policies.planTier }, select: { active: true } });
-    if (!plan?.active) throw new ApplicationError('The selected subscription is unavailable. Choose an active plan in HR configuration.');
-    const custom = application.logo || data.branding.primaryColor !== defaults.primaryColor || data.branding.accentColor !== defaults.accentColor;
-    if (custom && !approvedPlans[data.policies.planTier].customBranding) {
-      throw new ApplicationError('Choose Pro for a custom logo or colors, or restore standard branding in step 2.');
-    }
+    if (data.services?.includes('ATTENDANCE') && !data.workforce.days.length) throw new ApplicationError('Choose at least one working day in Workforce structure.');
+    if (data.services?.includes('PAYROLL') && ['WEEKLY', 'BIWEEKLY'].includes(data.policies.payFrequency) && !data.policies.payrollAnchor) throw new ApplicationError('Choose the first coverage start for weekly or biweekly payroll.');
+    if (!data.services) throw new ApplicationError('Select your services before submitting.');
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'workspace-slug:' + application.slug}, 0))::text`;
     const [organization, alias, pending] = await Promise.all([
       tx.organization.findFirst({ where: { slug: { equals: application.slug, mode: 'insensitive' } }, select: { id: true } }),
@@ -98,7 +94,7 @@ export async function submitWorkspaceApplication(db: PrismaClient, token: string
     ]);
     if (organization || alias || pending) throw new ApplicationError('That workspace address is already in use or under review.', 'DUPLICATE_APPLICATION');
     await tx.workspaceApplication.update({ where: { registrationId: application.registrationId }, data: {
-      status: 'PENDING', submittedAt: new Date(), planTier: data.policies.planTier, consentVersion,
+      status: 'PENDING', submittedAt: new Date(), planTier: data.services ? null : data.policies.planTier, consentVersion,
     } });
   });
 }

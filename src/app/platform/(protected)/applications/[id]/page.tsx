@@ -38,6 +38,6 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     {!!activity.length && <details className="rounded-xl border bg-white p-3 text-sm"><summary className="cursor-pointer font-medium">Application security activity</summary>
       <ul className="mt-2 space-y-1">{activity.map(event => <li key={event.id}><time dateTime={event.createdAt.toISOString()}>{event.createdAt.toISOString().slice(0, 16).replace('T', ' ')} UTC</time> · {event.operation} · {event.category.toLowerCase().replaceAll('_', ' ')}</li>)}</ul>
     </details>}
-    <ApplicationReviewForm registrationId={id} status={item.status} delivered={item.notificationStatus === 'SENT'} />
+    <ApplicationReviewForm modular={!!data.services} registrationId={id} status={item.status} delivered={item.notificationStatus === 'SENT'} />
   </div>;
 }

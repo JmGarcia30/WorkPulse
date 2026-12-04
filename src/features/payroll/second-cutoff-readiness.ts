@@ -28,7 +28,7 @@ export async function secondCutoffContributionIssue(db: Prisma.TransactionClient
     || first.entry.organizationId !== organizationId || first.entry.employeeId !== employeeId
     || firstPeriod.organizationId !== organizationId
     || firstPeriod.periodStart.toISOString().slice(0, 10) !== `${contributionMonth}-01`
-    || firstPeriod.periodEnd.toISOString().slice(0, 10) !== `${contributionMonth}-15`
+    || firstPeriod.periodEnd.getTime() + 86_400_000 !== period.periodStart.getTime()
     || first.payDate.getTime() !== firstPeriod.payDate.getTime() || first.payDate >= period.payDate
     || first.payDate < firstPeriod.periodEnd
     || month.allocations.some(item => item.postingId !== first.id || item.frequency !== 'SEMI_MONTHLY' || item.slot !== 'FIRST')

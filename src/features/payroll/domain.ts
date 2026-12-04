@@ -53,15 +53,17 @@ function isFullCalendarYear(start: Date, end: Date): boolean {
 export function calculateMonthlyCompensationBase(input: {
   baseRate: Prisma.Decimal;
   payFrequency: PayFrequency;
+  cutoffDay?: number;
   periodStart: Date;
   periodEnd: Date;
 }): Prisma.Decimal {
   if (input.payFrequency === PayFrequency.SEMI_MONTHLY) {
     const { periodStart: start, periodEnd: end } = input;
+    const cutoffDay = input.cutoffDay ?? 15;
     const monthEnd = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
     if (start.getUTCFullYear() !== end.getUTCFullYear() || start.getUTCMonth() !== end.getUTCMonth()
-      || !((start.getUTCDate() === 1 && end.getUTCDate() === 15) || (start.getUTCDate() === 16 && end.getUTCDate() === monthEnd))) {
-      throw new PayrollError('SETUP_REQUIRED', 'Semi-monthly requires a 1–15 or 16–month-end cutoff.');
+      || !((start.getUTCDate() === 1 && end.getUTCDate() === cutoffDay) || (start.getUTCDate() === cutoffDay + 1 && end.getUTCDate() === monthEnd))) {
+      throw new PayrollError('SETUP_REQUIRED', 'Semi-monthly coverage must match the configured first cutoff and the calendar month-end.');
     }
     // For this frequency baseRate is the full monthly basic salary.
     const first = input.baseRate.div(2).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN);

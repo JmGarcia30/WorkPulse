@@ -1,4 +1,5 @@
 import { CompensationStatus, PayrollEntryStatus, PayrollPeriodStatus, Prisma, Role } from '@prisma/client';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { prisma } from '@/lib/db/prisma';
 import { PayrollError, inclusiveCalendarDays } from './domain';
 import { resolvePayrollPolicy } from './policy';
@@ -12,9 +13,9 @@ type PayrollDb = Prisma.TransactionClient | typeof prisma;
 async function requirePayrollReviewer(db: PayrollDb, organizationId: string, actorUserId: string) {
   const actor = await db.user.findFirst({
     where: { id: actorUserId, organizationId, role: { in: [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN] } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, organization: { select: { enabledServices: true } } },
   });
-  if (!actor) throw new PayrollError('FORBIDDEN', 'Unauthorized to review or finalize payroll.');
+  if (!actor || !hasWorkspaceService(actor.organization.enabledServices, 'PAYROLL')) throw new PayrollError('FORBIDDEN', 'Unauthorized to review or finalize payroll.');
   return actor;
 }
 
@@ -135,11 +136,11 @@ async function assessPeriod(organizationId: string, payrollPeriodId: string, db:
     if (period.status !== PayrollPeriodStatus.FINALIZED && snapshot.calculation?.attendanceAffectsPay) {
       const attendance = await db.dailyAttendanceRecord.findMany({
         where: { organizationId, employeeId: employee.id, attendanceDate: { gte: period.periodStart, lte: period.periodEnd } },
-        select: { attendanceDate: true, attendanceStatus: true, disposition: true, lateSeconds: true, undertimeSeconds: true, overtimeSeconds: true },
+        select: { attendanceDate: true, attendanceStatus: true, disposition: true, lateSeconds: true, undertimeSeconds: true, overtimeSeconds: true, workedSeconds: true, scheduledStartAt: true, scheduledEndAt: true, scheduledUnpaidBreakSeconds: true },
         orderBy: { attendanceDate: 'asc' },
       });
       const issue = attendanceReadinessIssue(attendance, inclusiveCalendarDays(period.periodStart, period.periodEnd));
-      if (issue || snapshot.attendanceEvidence !== payrollAttendanceEvidence(attendance, snapshot.attendanceEvidence?.startsWith('attendance-v2:') ? 'v2' : 'v1')) {
+      if (issue || snapshot.attendanceEvidence !== payrollAttendanceEvidence(attendance, snapshot.attendanceEvidence?.startsWith('attendance-v3:') ? 'v3' : snapshot.attendanceEvidence?.startsWith('attendance-v2:') ? 'v2' : 'v1')) {
         issues.push({ ...identity, kind: 'SETUP_REQUIRED', message: issue ?? 'Attendance calculation inputs changed or the snapshot lacks attendance evidence. Review and explicitly recalculate payroll before finalization.' });
       }
     }

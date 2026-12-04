@@ -8,6 +8,7 @@ import {
   Prisma,
   UndertimeDeductionRule,
 } from '@prisma/client';
+import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
 import { prisma } from '@/lib/db/prisma';
 import { PayrollError, parsePayrollDate } from './domain';
 
@@ -20,6 +21,7 @@ export const DEFAULT_PAYROLL_POLICY = {
   lateDeductionRule: LateDeductionRule.NONE, lateDeductionParameter: null,
   absenceDeductionRule: AbsenceDeductionRule.NONE, absenceDeductionParameter: null,
   undertimeDeductionRule: UndertimeDeductionRule.NONE, undertimeDeductionParameter: null,
+  overtimeHourlyRate: null,
   roundingRule: PayrollRoundingRule.STANDARD_2_DECIMAL,
   leaveTreatments: [],
   isDefault: true,
@@ -103,7 +105,8 @@ export async function createPayrollPolicy(input: CreatePayrollPolicyInput, db: P
     if (!leaveTypeById.has(item.leaveTypeId)) throw new PayrollError('INVALID_POLICY', 'A leave type is unavailable in this organization.');
     return { leaveTypeId: item.leaveTypeId, treatment: parseEnum(item.treatment, Object.values(LeavePayrollTreatment), 'leave payroll treatment') };
   });
-  for (const study of leaveTypes.filter(item => item.code.toUpperCase() === 'STUDY')) {
+  const org = await db.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { slug: true } });
+  for (const study of leaveTypes.filter(item => isSagaOrganizationSlug(org.slug) && item.code.toUpperCase() === 'STUDY')) {
     const configured = treatments.find(item => item.leaveTypeId === study.id);
     if (configured && configured.treatment !== LeavePayrollTreatment.UNPAID) {
       throw new PayrollError('INVALID_POLICY', 'SAGA Study Leave must be configured as UNPAID.');

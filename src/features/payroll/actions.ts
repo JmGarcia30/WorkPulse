@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireOrganizationService } from '@/lib/auth/service-access';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { canManagePayroll } from '@/lib/permissions/rbac';
 import { PayrollError } from './domain';
@@ -17,6 +18,7 @@ import { saveEmployeePayrollConfiguration } from './employee-configuration';
 
 export async function changePayrollEarningAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to manage earnings.' };
   const field = (name: string) => String(form.get(name) ?? '').trim();
   const operation = field('operation');
@@ -31,6 +33,7 @@ export async function changePayrollEarningAction(_state: PayrollActionState, for
 
 export async function notifyPayrollEmployeesAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to notify employees.' };
   try {
     const result = await notifyPayrollEmployees({ organizationId: user.organizationId, actorUserId: user.userId, payrollPeriodId: String(form.get('payrollPeriodId') ?? ''), confirmation: String(form.get('confirmation') ?? ''), recipientToken: String(form.get('recipientToken') ?? ''), employeeId: String(form.get('employeeId') ?? '').trim() || undefined });
@@ -46,6 +49,7 @@ const failure = (error: unknown): PayrollActionState => ({ error: error instance
 
 export async function saveStandardPayrollProfileAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to verify payroll setup.' };
   try {
     await saveStandardPayrollProfile({ organizationId: user.organizationId, actorUserId: user.userId, employeeId: String(form.get('employeeId') ?? ''), payrollPeriodId: String(form.get('payrollPeriodId') ?? ''), evidenceReference: String(form.get('evidenceReference') ?? ''), confirmations: form.getAll('confirmed').map(String), deductionTreatment: String(form.get('deductionTreatment') ?? ''), compensationId: String(form.get('compensationId') ?? ''), expectedBaseRate: String(form.get('expectedBaseRate') ?? '') });
@@ -57,6 +61,7 @@ export async function saveStandardPayrollProfileAction(_state: PayrollActionStat
 
 export async function reusePayrollSetupAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to verify payroll setup.' };
   try {
     await reusePayrollSetup({ organizationId: user.organizationId, actorUserId: user.userId, employeeId: String(form.get('employeeId') ?? ''), payrollPeriodId: String(form.get('payrollPeriodId') ?? ''), sourceId: String(form.get('sourceId') ?? ''), confirmed: form.get('confirmed') === 'CONFIRMED' });
@@ -68,6 +73,7 @@ export async function reusePayrollSetupAction(_state: PayrollActionState, form: 
 
 export async function saveStatutorySetupAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to verify statutory payroll setup.' };
   try {
     await savePayrollStatutoryInput({ organizationId: user.organizationId, actorUserId: user.userId, employeeId: String(form.get('employeeId') ?? ''), payrollPeriodId: String(form.get('payrollPeriodId') ?? ''), evidenceReference: String(form.get('evidenceReference') ?? ''), payload: statutoryPayloadFromForm(form, user.userId) });
@@ -79,6 +85,7 @@ export async function saveStatutorySetupAction(_state: PayrollActionState, form:
 
 export async function saveTaxOpeningAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to verify payroll history.' };
   try {
     await savePayrollTaxOpening({ organizationId: user.organizationId, actorUserId: user.userId, employeeId: String(form.get('employeeId') ?? ''), openingPayDate: String(form.get('openingPayDate') ?? ''), evidenceReference: String(form.get('evidenceReference') ?? ''), balances: openingBalancesFromForm(form) });
@@ -90,6 +97,7 @@ export async function saveTaxOpeningAction(_state: PayrollActionState, form: For
 
 export async function saveEmployeePayrollConfigurationAction(_state: PayrollActionState, form: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to configure employee payroll.' };
   const field = (name: string) => String(form.get(name) ?? '').trim();
   try {
@@ -115,6 +123,7 @@ export async function saveEmployeePayrollConfigurationAction(_state: PayrollActi
 
 export async function createCompensationAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to manage payroll.' };
   try {
     await createEmployeeCompensation({ organizationId: user.organizationId, actorUserId: user.userId, employeeId: String(formData.get('employeeId') ?? ''), compensationType: String(formData.get('compensationType') ?? ''), baseRate: String(formData.get('baseRate') ?? ''), payFrequency: String(formData.get('payFrequency') ?? ''), currency: String(formData.get('currency') ?? ''), effectiveFrom: String(formData.get('effectiveFrom') ?? '') });
@@ -126,6 +135,7 @@ export async function createCompensationAction(_state: PayrollActionState, formD
 
 export async function createPayrollPeriodAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to manage payroll.' };
   try {
     await createPayrollPeriod({ organizationId: user.organizationId, actorUserId: user.userId, name: String(formData.get('name') ?? ''), periodStart: String(formData.get('periodStart') ?? ''), periodEnd: String(formData.get('periodEnd') ?? ''), payDate: String(formData.get('payDate') ?? '') });
@@ -137,6 +147,7 @@ export async function createPayrollPeriodAction(_state: PayrollActionState, form
 
 export async function generatePayrollAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to manage payroll.' };
   try {
     const result = await generatePayroll({
@@ -157,6 +168,7 @@ export async function generatePayrollAction(_state: PayrollActionState, formData
 
 export async function createPayrollPolicyAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to manage payroll policy.' };
   try {
     const leaveTreatments = [...formData.entries()]
@@ -179,6 +191,7 @@ export async function createPayrollPolicyAction(_state: PayrollActionState, form
 
 export async function movePayrollToReviewAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to review payroll.' };
   try {
     await movePayrollPeriodToReview({ organizationId: user.organizationId, actorUserId: user.userId, payrollPeriodId: String(formData.get('payrollPeriodId') ?? '') });
@@ -190,6 +203,7 @@ export async function movePayrollToReviewAction(_state: PayrollActionState, form
 
 export async function finalizePayrollAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to finalize payroll.' };
   try {
     await finalizePayrollPeriod({
@@ -205,6 +219,7 @@ export async function finalizePayrollAction(_state: PayrollActionState, formData
 
 export async function deletePayrollPeriodAction(_state: PayrollActionState, formData: FormData): Promise<PayrollActionState> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to delete payroll periods.' };
   try {
     const payrollPeriodId = String(formData.get('payrollPeriodId') ?? '');
@@ -221,6 +236,7 @@ export async function deletePayrollPeriodAction(_state: PayrollActionState, form
 
 export async function deletePayrollPeriodDirectAction(payrollPeriodId: string): Promise<{ success?: string; error?: string }> {
   const user = await requireBackOfficeContext();
+  await requireOrganizationService(user.organizationId, 'PAYROLL');
   if (!canManagePayroll(user)) return { error: 'Unauthorized to delete payroll periods.' };
   try {
     await deletePayrollPeriod({

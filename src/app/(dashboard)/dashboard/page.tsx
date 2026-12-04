@@ -1,4 +1,6 @@
 import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
+import Link from 'next/link';
+import { serviceLabels, type WorkspaceService } from '@/lib/tenant/services';
 import { redirect } from 'next/navigation';
 import { Role } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -30,6 +32,24 @@ export default async function DashboardPage() {
         (!branding?.displayName || !branding?.primaryColor || !branding?.accentColor)) {
       redirect(await requestWorkspacePath('/dashboard/organization/setup'));
     }
+  }
+
+  const access = await prisma.organization.findUnique({ where: { id: user.organizationId }, select: { enabledServices: true, name: true } });
+  if (access?.enabledServices.length) {
+    const routes: Partial<Record<WorkspaceService, string>> = {
+      HR: '/dashboard/employees', RECRUITMENT: '/dashboard/hiring/pipeline', ATTENDANCE: '/dashboard/attendance',
+      PAYROLL: '/dashboard/payroll', LEAVE: '/dashboard/leave', ANALYTICS: '/dashboard/analytics',
+    };
+    const hiringOnly = user.role === Role.HIRING_MANAGER;
+    const available = Object.entries(routes).filter(([service]) => access.enabledServices.includes(service) && (!hiringOnly || service === 'RECRUITMENT'));
+    return <div className="space-y-5">
+      <h1 className="text-2xl font-semibold">{access.name}</h1>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {await Promise.all(available.map(async ([service, route]) => <Link key={service} className="wp-card p-5 font-semibold" href={await requestWorkspacePath(route)}>
+          {serviceLabels[service as WorkspaceService]}
+        </Link>))}
+      </div>
+    </div>;
   }
 
   const data = await readDashboardData(user);

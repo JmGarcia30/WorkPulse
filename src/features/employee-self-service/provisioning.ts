@@ -1,4 +1,5 @@
 import { Prisma, type Role } from '@prisma/client';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { hasEmployeeSelfRole } from '@/lib/auth/access-roles';
 import { EmployeeAccountError } from './errors';
 import type { createEmployeeInvitation } from './activation';
@@ -28,10 +29,11 @@ export async function provisionEmployeeAccountInTransaction(tx: Prisma.Transacti
     throw new EmployeeAccountError('UNAUTHORIZED','Only an Organization Administrator can assign management roles.');
   }
   const employee = await tx.employee.findFirst({ where: { id: input.employeeId, organizationId: input.organizationId }, include: {
-    organization: { select: { name: true } }, employeeAccount: { select: { id: true } },
+    organization: { select: { name: true, enabledServices: true } }, employeeAccount: { select: { id: true } },
     employmentRecords: { where: { effectiveFrom: { lte: new Date() }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }] }, select: { id: true }, take: 1 },
   } });
   if (!employee) throw new EmployeeAccountError('NOT_FOUND','Employee not found or access denied.');
+  if (!hasWorkspaceService(employee.organization.enabledServices, 'ESS')) throw new EmployeeAccountError('UNAUTHORIZED', 'Employee Self-Service is unavailable in this workspace.');
   const active = employee.employeeStatus === 'ACTIVE';
   if ((!active && !input.allowInactive) || employee.employeeStatus === 'SEPARATED' || !employee.employmentRecords.length) {
     throw new EmployeeAccountError('INACTIVE_EMPLOYEE','An eligible employee with a current employment record is required.');

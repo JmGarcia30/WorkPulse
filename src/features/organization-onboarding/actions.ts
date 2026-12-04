@@ -19,13 +19,16 @@ export async function saveWorkspaceStep(_state: WizardState, form: FormData): Pr
   const token = (await cookies()).get(sessionCookie)?.value ?? '';
   const step = Number(form.get('step'));
   const section = sections[step - 1];
-  if (step !== 5 && !section) return { error: 'Select a valid onboarding step.' };
+  const reviewStep = sections.length + 1;
+  if (step !== reviewStep && !section) return { error: 'Select a valid onboarding step.' };
   try {
-    if (step === 5) {
+    if (step === reviewStep) {
       await submitWorkspaceApplication(prisma, token, form.get('consent') === 'on');
     } else {
       const parsed = parseSection(section, form);
-      if (!parsed.success) return { fields: parsed.error.flatten().fieldErrors };
+      if (!parsed.success) return section === 'services'
+        ? { fields: { services: ['Choose services from the list.'] } }
+        : { fields: Object.fromEntries(Object.entries(parsed.error.flatten().fieldErrors)) };
       const logo = form.get('logo');
       if (section === 'branding' && logo instanceof File && logo.size > logoLimit) {
         return { fields: { logo: ['Use a logo no larger than 512 KB.'] } };
@@ -41,7 +44,7 @@ export async function saveWorkspaceStep(_state: WizardState, form: FormData): Pr
     }
     return { error: error instanceof ApplicationError ? error.message : 'Unable to save this step. Check the fields and try again.' };
   }
-  redirect(step === 5 ? '/register/onboarding' : '/register/onboarding?step=' + (step + 1));
+  redirect(step === reviewStep ? '/register/onboarding' : '/register/onboarding?step=' + (step + 1));
 }
 
 export type ReviewState = { error?: string; message?: string };
@@ -72,7 +75,7 @@ export async function reviewWorkspaceAction(_state: ReviewState, form: FormData)
       ? await deliverWorkspaceDecision(prisma, reviewer.id, registrationId)
       : await reviewWorkspaceApplication(prisma, reviewer.id, registrationId, action === 'REJECTED'
         ? { decision: 'REJECTED', reason: String(form.get('reason') ?? '') }
-        : { decision: 'APPROVED', durationMonths: Number(form.get('durationMonths')) });
+        : { decision: 'APPROVED', durationMonths: form.has('durationMonths') ? Number(form.get('durationMonths')) : undefined });
     return accepted ? { message: 'Decision email accepted by the mail provider.' }
       : { error: 'The decision is recorded. Email delivery failed. Use Resend notification after one minute.' };
   } catch (error) {

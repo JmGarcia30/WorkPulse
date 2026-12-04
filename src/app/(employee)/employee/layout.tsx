@@ -67,7 +67,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
           <div className="wp-sidebar-divider mx-6 my-3.5" aria-hidden="true" />
 
           <div className="flex-1 overflow-y-auto">
-            <EmployeeNav canReturnToHr={canReturnToHr} />
+            <EmployeeNav services={context.organization.enabledServices} canReturnToHr={canReturnToHr} />
           </div>
 
           <div className="pl-[26px] pr-3 pb-7">
@@ -99,6 +99,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
           <div className="flex-1 min-h-0 flex flex-col rounded-xl lg:rounded-2xl border border-[var(--wp-border)] wp-content-canvas wp-ess-canvas shadow-2xs overflow-hidden">
             {/* Stationary ESS Top Header Bar */}
             <EmployeeHeader
+              services={context.organization.enabledServices}
               orgName={brand.displayName}
               orgSlug={brand.slug}
               employeeName={fullName}

@@ -44,6 +44,7 @@ export interface PayrollDashboardEntryItem {
   firstName: string;
   lastName: string;
   compensationType: string;
+  payableHours?: string;
   baseRateFormatted: string;
   payFrequency: string;
   currency: string;
@@ -230,6 +231,7 @@ export async function getPayrollDashboardData(
 
   // 5. Entries View Model
   type SnapshotShape = {
+    calculation?: { payableSeconds?: number | null };
     attendanceSummary?: {
       scheduledWorkdays?: number;
       presentDays?: number;
@@ -262,6 +264,7 @@ export async function getPayrollDashboardData(
       firstName: entry.employee.firstName,
       lastName: entry.employee.lastName,
       compensationType: compensation.compensationType,
+      payableHours: typeof snapshot?.calculation?.payableSeconds === 'number' ? (snapshot.calculation.payableSeconds / 3600).toFixed(2) : undefined,
       baseRateFormatted: formatCurrency(compensation.baseRate, compensation.currency),
       payFrequency: compensation.payFrequency,
       currency: compensation.currency,

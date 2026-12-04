@@ -1,4 +1,4 @@
-import { CompensationType, Prisma, type EmployeeCompensation, type PayrollPeriod } from '@prisma/client';
+import { Prisma, type EmployeeCompensation, type PayrollPeriod } from '@prisma/client';
 import { isDeepStrictEqual } from 'node:util';
 import { PayrollError } from './domain';
 import { calculateBirWithholding, BirCalculationError, type BenefitHistory } from './bir';
@@ -27,7 +27,7 @@ export async function calculateIntegratedPayroll(db: Prisma.TransactionClient, c
   const overtimePay = context.overtimePay ?? new Prisma.Decimal(0);
   const fail = (message: string): never => { throw new PayrollError('SETUP_REQUIRED', message); };
   try {
-    if (compensation.compensationType !== CompensationType.MONTHLY || !['MONTHLY', 'SEMI_MONTHLY'].includes(compensation.payFrequency)) fail('Statutory integration requires fixed monthly basic salary with monthly or semi-monthly payment; daily/partial/special arrangements require review.');
+    if (!['MONTHLY', 'SEMI_MONTHLY'].includes(compensation.payFrequency)) fail('Statutory integration currently requires monthly or semi-monthly payment.');
     if (compensation.currency !== 'PHP') fail('Statutory payroll requires PHP compensation.');
     const frequency = compensation.payFrequency as 'MONTHLY' | 'SEMI_MONTHLY';
     const contributionMonth = day(period.periodStart).slice(0, 7), payDate = day(period.payDate), taxYear = payDate.slice(0, 4);
@@ -35,7 +35,7 @@ export async function calculateIntegratedPayroll(db: Prisma.TransactionClient, c
     const storedInput = await db.payrollStatutoryInput.findUnique({ where: { organizationId_employeeId_payrollPeriodId: { organizationId, employeeId, payrollPeriodId: period.id } } });
     if (!storedInput) return fail('Verified statutory bases, employee coverage, classified earnings and deduction treatment are required.');
     const input = parseStatutoryInput(storedInput.payload);
-    if (!new Prisma.Decimal(input.monthlyPhilHealthBasic).eq(compensation.baseRate)) fail('PhilHealth monthly basic salary must equal the fixed monthly compensation before attendance deductions.');
+    if (compensation.compensationType === 'MONTHLY' && !new Prisma.Decimal(input.monthlyPhilHealthBasic).eq(compensation.baseRate)) fail('PhilHealth monthly basic salary must equal the fixed monthly compensation before attendance deductions.');
     const monthStart = new Date(`${contributionMonth}-01T00:00:00.000Z`);
     const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
     const employment = await db.employmentRecord.findMany({ where: { employeeId, effectiveFrom: { lte: monthEnd }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: monthStart } }] }, select: { id: true, effectiveFrom: true, effectiveTo: true, startDate: true } });
@@ -143,7 +143,9 @@ export async function statutoryEntryIssue(db: Prisma.TransactionClient, entry: {
     const input = await db.payrollStatutoryInput.findUnique({ where: { organizationId_employeeId_payrollPeriodId: { organizationId: entry.organizationId, employeeId: entry.employeeId, payrollPeriodId: (snapshot?.payrollPeriod as Prisma.JsonObject)?.id as string } } });
     if (!input || !isDeepStrictEqual(input.payload, saved.reviewedInput)) return 'SETUP_REQUIRED: Reviewed payroll inputs changed after calculation.';
     const base = new Prisma.Decimal((snapshot?.calculation as Prisma.JsonObject)?.baseAmount as string);
-    const gross = reviewed.additionalEarnings.reduce((sum, row) => sum.add(row.amount), base);
+    const overtime = new Prisma.Decimal(typeof saved.attendanceOvertime === 'string' ? saved.attendanceOvertime : '0');
+    if (!overtime.isFinite() || overtime.isNegative()) return 'SETUP_REQUIRED: Recorded attendance overtime is invalid.';
+    const gross = reviewed.additionalEarnings.reduce((sum, row) => sum.add(row.amount), base.add(overtime));
     if (!gross.eq(entry.grossAmount)) return 'SETUP_REQUIRED: Base pay and additional earnings do not reconcile to gross pay.';
   } catch { return 'SETUP_REQUIRED: Earnings reconciliation or reviewed input evidence is incomplete.'; }
   if (saved.grossCompensation !== entry.grossAmount.toFixed(2) || saved.totalDeductions !== entry.totalDeductions.toFixed(2) || saved.netPay !== entry.netAmount.toFixed(2)) return 'SETUP_REQUIRED: Statutory totals do not reconcile to payroll.';

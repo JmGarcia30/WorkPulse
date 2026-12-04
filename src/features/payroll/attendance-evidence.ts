@@ -8,6 +8,10 @@ export type PayrollAttendanceFact = {
   lateSeconds: number | null;
   undertimeSeconds: number | null;
   overtimeSeconds?: number | null;
+  workedSeconds?: number | null;
+  scheduledStartAt?: Date | null;
+  scheduledEndAt?: Date | null;
+  scheduledUnpaidBreakSeconds?: number;
 };
 
 /** Financial attendance policies require a complete, resolved period. */
@@ -21,10 +25,11 @@ export function attendanceReadinessIssue(days: PayrollAttendanceFact[], expected
 }
 
 /** Hash only calculation inputs, not recalculation timestamps or display data. */
-export function payrollAttendanceEvidence(days: PayrollAttendanceFact[], version: 'v1' | 'v2' = 'v1'): string {
+export function payrollAttendanceEvidence(days: PayrollAttendanceFact[], version: 'v1' | 'v2' | 'v3' = 'v1'): string {
   const facts = [...days].sort((a, b) => a.attendanceDate.getTime() - b.attendanceDate.getTime()).map(day => [
     day.attendanceDate.toISOString().slice(0, 10), day.attendanceStatus, day.disposition, day.lateSeconds, day.undertimeSeconds,
-    ...(version === 'v2' ? [day.overtimeSeconds ?? null] : []),
+    ...(version !== 'v1' ? [day.overtimeSeconds ?? null] : []),
+    ...(version === 'v3' ? [day.workedSeconds ?? null, day.scheduledStartAt?.toISOString(), day.scheduledEndAt?.toISOString(), day.scheduledUnpaidBreakSeconds ?? 0] : []),
   ]);
   return 'attendance-' + version + ':' + createHash('sha256').update(JSON.stringify(facts)).digest('hex');
 }

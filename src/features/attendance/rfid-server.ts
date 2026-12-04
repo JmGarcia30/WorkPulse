@@ -1,6 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession, requireOrganizationService } from '@/lib/auth/service-access';
 import { prisma } from '@/lib/db/prisma';
 import { resolveRequestTenant } from '@/lib/tenant/server';
 import { createRfidService, isRfidAdministrator, RfidError } from './rfid-service';
@@ -11,7 +11,7 @@ export const RFID_COOKIE = process.env.NODE_ENV === 'production' ? '__Host-workp
 export const rfidService = () => createRfidService(prisma, process.env.RFID_CARD_SECRET ?? process.env.SESSION_SECRET ?? '');
 
 export async function rfidHRContext() {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !isRfidAdministrator(user.role)) throw new RfidError('UNAUTHORIZED', 'HR administrator access is required.');
   return { organizationId: user.organizationId, actorUserId: user.userId };
 }
@@ -20,6 +20,7 @@ export async function rfidKioskContext() {
   const tenant = await resolveRequestTenant();
   const token = (await cookies()).get(RFID_COOKIE)?.value;
   if (!tenant || !token) throw new RfidError('KIOSK_EXPIRED', 'Kiosk session expired. Ask HR to authorize this device.');
+  await requireOrganizationService(tenant.organizationId, 'ATTENDANCE');
   return { organizationId: tenant.organizationId, token };
 }
 

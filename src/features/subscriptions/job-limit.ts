@@ -11,9 +11,10 @@ export async function publishedJobCount(tx:Prisma.TransactionClient,organization
 }
 
 export async function enforcePublishedJobIncrease(tx:Prisma.TransactionClient,organizationId:string,before:number) {
-  const [subscription,after]=await Promise.all([
-    tx.organizationSubscription.findUnique({where:{organizationId}}),publishedJobCount(tx,organizationId),
+  const [subscription,after,organization]=await Promise.all([
+    tx.organizationSubscription.findUnique({where:{organizationId}}),publishedJobCount(tx,organizationId), tx.organization.findUniqueOrThrow({where:{id:organizationId},select:{enabledServices:true}}),
   ]);
+  if (organization.enabledServices.length && !organization.enabledServices.includes('RECRUITMENT')) throw new Error('SERVICE_UNAVAILABLE');
   const limit=activeJobLimit(subscription);
   if(limit!==null&&after>limit&&after>before)throw new ActiveJobLimitError();
 }

@@ -15,10 +15,12 @@ export function EmployeeHeader({
   employeeName,
   employeeNumber,
   notifications,
+  services,
   canReturnToHr = false,
 }: {
   orgName: string;
   orgSlug?: string;
+  services?: string[];
   employeeName: string;
   employeeNumber: string;
   notifications: HeaderNotification[];
@@ -123,7 +125,7 @@ export function EmployeeHeader({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <EmployeeNav canReturnToHr={canReturnToHr} onNavigate={() => setMobileOpen(false)} />
+              <EmployeeNav services={services} canReturnToHr={canReturnToHr} onNavigate={() => setMobileOpen(false)} />
             </div>
             <div className="border-t border-white/10 p-4">
               <div className="mb-3 flex items-center gap-3">

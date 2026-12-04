@@ -3,7 +3,7 @@
 import { AttendanceDirection, AttendanceSource, AttendanceStatus } from '@prisma/client';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import {
   canCorrectAttendance,
   canManageSchedules,
@@ -43,7 +43,7 @@ async function organizationTimeZone(organizationId: string): Promise<string> {
 export async function evaluateAttendancePeriodAction(input: {
   from: string; to: string; employeeId?: string;
 }): Promise<never> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canViewAttendance(user)) redirect('/dashboard');
   const query = new URLSearchParams({ from: input.from, to: input.to });
   if (input.employeeId) query.set('employeeId', input.employeeId);
@@ -73,7 +73,7 @@ export async function evaluateAttendanceFormAction(formData: FormData): Promise<
 export async function createScheduleVersionAction(
   input: Omit<Parameters<typeof createScheduleVersion>[0], 'organizationId' | 'actorUserId'>
 ): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedules.' };
   try {
     const result = await createScheduleVersion({ ...input, organizationId: user.organizationId, actorUserId: user.userId });
@@ -85,7 +85,7 @@ export async function createScheduleVersionAction(
 export async function assignScheduleAction(input: {
   employeeId: string; scheduleVersionId: string; effectiveFrom: string; effectiveTo?: string | null;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedules.' };
   try {
     const result = await assignSchedule({ ...input, organizationId: user.organizationId, actorUserId: user.userId });
@@ -98,7 +98,7 @@ export async function assignScheduleAction(input: {
 export async function recordManualAttendanceEventAction(input: {
   employeeId: string; occurredAtLocal: string; direction: AttendanceDirection; submissionToken: string;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canRecordAttendance(user)) return { error: 'Unauthorized to record attendance.' };
   if (!/^[0-9a-f-]{36}$/i.test(input.submissionToken)) return { error: 'The attendance form token is invalid.' };
   try {
@@ -117,7 +117,7 @@ export async function recordManualAttendanceEventAction(input: {
 export async function recoverEmergencyAttendanceAction(
   input: Omit<EmergencyAttendanceInput, 'organizationId' | 'actorUserId'>,
 ): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canRecordAttendance(user)) return { error: 'Only authorized HR staff may recover outage attendance.' };
   try {
     const result = await recoverEmergencyAttendance({
@@ -138,7 +138,7 @@ export async function correctAttendanceAction(input: {
   correctedTimeInLocal: string | null; correctedTimeOutLocal: string | null;
   correctedStatus: AttendanceStatus; reason: string;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canCorrectAttendance(user)) return { error: 'Unauthorized to correct attendance.' };
   try {
     const zone = await organizationTimeZone(user.organizationId);
@@ -159,7 +159,7 @@ export async function archiveScheduleGroupAction(input: {
   scheduleGroupId: string;
   isArchived: boolean;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedules.' };
   try {
     const result = await archiveScheduleGroup({
@@ -185,7 +185,7 @@ export async function archiveScheduleGroupAction(input: {
 export async function deleteScheduleVersionAction(input: {
   scheduleVersionId: string;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedules.' };
   try {
     const result = await deleteScheduleVersion({
@@ -208,7 +208,7 @@ export async function deleteScheduleVersionAction(input: {
 export async function deleteScheduleGroupAction(input: {
   scheduleGroupId: string;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedules.' };
   try {
     const result = await deleteScheduleGroup({
@@ -231,7 +231,7 @@ export async function deleteScheduleGroupAction(input: {
 export async function removeScheduleAssignmentAction(input: {
   assignmentId: string;
 }): Promise<ActionResult> {
-  const user = await getSession();
+  const user = await getServiceSession('ATTENDANCE');
   if (!user || !canManageSchedules(user)) return { error: 'Unauthorized to manage schedule assignments.' };
   try {
     const result = await removeScheduleAssignment({

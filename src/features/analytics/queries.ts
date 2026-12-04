@@ -2,6 +2,7 @@ import 'server-only';
 
 import { getBackOfficeReadContext } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
+import { requireOrganizationService } from '@/lib/auth/service-access';
 import { requireOrganizationFeature } from '@/features/subscriptions/entitlements';
 import type { AnalyticsFilters } from './date-range';
 import { readAnalytics, readBasicAnalytics } from './read-model';
@@ -16,6 +17,7 @@ export async function getAnalytics(filters: AnalyticsFilters = {}) {
 
 export async function getAnalyticsPageData(filters:AnalyticsFilters={}) {
   const actor=await getBackOfficeReadContext();
+  await requireOrganizationService(actor.organizationId, 'ANALYTICS');
   const subscription=await prisma.organizationSubscription.findUnique({where:{organizationId:actor.organizationId},include:{plan:true}});
   return hasFeature(subscription,'advancedAnalytics') ? readAnalytics(actor,prisma,filters) : readBasicAnalytics(actor,prisma,filters);
 }

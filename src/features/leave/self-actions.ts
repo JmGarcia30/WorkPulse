@@ -1,5 +1,7 @@
 'use server';
 
+import { requireOrganizationService } from '@/lib/auth/service-access';
+
 import { revalidatePath } from 'next/cache';
 import { requireEmployeeSelfContext } from '@/features/employee-self-service/context';
 import { localStorageProvider } from '@/lib/storage';
@@ -15,6 +17,7 @@ const fail = (error: unknown) => ({ error: error instanceof LeaveError ? error.m
 
 export async function submitMyLeaveRequestAction(input: { leaveTypeId: string; from: string; to: string; categoryCode?: string | null; reason: string; attestations?: Record<string, string | boolean> }) {
   const context = await requireEmployeeSelfContext();
+  await requireOrganizationService(context.organization.id, 'LEAVE');
   try {
     const result = await submitLeaveRequest({ ...input, organizationId: context.organization.id, employeeId: context.employee.id, actorUserId: context.user.id });
     revalidatePath('/employee/leave');
@@ -25,12 +28,14 @@ export async function submitMyLeaveRequestAction(input: { leaveTypeId: string; f
 
 export async function withdrawMyLeaveRequestAction(requestId: string, confirmed: boolean) {
   const context = await requireEmployeeSelfContext();
+  await requireOrganizationService(context.organization.id, 'LEAVE');
   if (!confirmed) return { error: 'Confirmation is required.' };
   try { await withdrawLeaveRequest({ organizationId: context.organization.id, employeeId: context.employee.id, actorUserId: context.user.id, requestId }); revalidatePath('/employee/leave'); return { success: true as const }; } catch (error) { return fail(error); }
 }
 
 export async function uploadMyLeaveDocumentAction(requestId: string, formData: FormData) {
   const context = await requireEmployeeSelfContext();
+  await requireOrganizationService(context.organization.id, 'LEAVE');
   const request = await prisma.leaveRequest.findFirst({ where: { id: requestId, organizationId: context.organization.id, employeeId: context.employee.id, status: LeaveRequestStatus.PENDING }, include: { leaveType: true } });
   if (!request) return { error: 'Pending leave request not found.' };
   const file = formData.get('file');
@@ -49,6 +54,7 @@ export async function uploadMyLeaveDocumentAction(requestId: string, formData: F
 
 export async function removeMyLeaveDocumentAction(requestId: string, documentId: string, confirmed: boolean) {
   const context = await requireEmployeeSelfContext();
+  await requireOrganizationService(context.organization.id, 'LEAVE');
   if (!confirmed) return { error: 'Confirmation is required.' };
   try {
     await removePendingLeaveDocument({ organizationId: context.organization.id, employeeId: context.employee.id, actorUserId: context.user.id, requestId, documentId });

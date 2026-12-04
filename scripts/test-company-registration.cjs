@@ -98,7 +98,8 @@ module.exports = async function test(db, context) {
   const decisions = [];
   const decisionSender = async message => { decisions.push(message); return { success: true }; };
   async function saveAll(session, config) {
-    for (const [section, values] of Object.entries(config)) await drafts.saveApplicationSection(db, session, section, values);
+    const { profile: identity, services = ['HR', 'ATTENDANCE', 'PAYROLL', 'LEAVE'], ...settings } = config;
+    for (const [section, values] of Object.entries({ profile: identity, services, ...settings })) await drafts.saveApplicationSection(db, session, section, values);
   }
   await assert.rejects(drafts.saveApplicationSection(db, verified.session, 'policies', policies), /previous steps/);
   await saveAll(verified.session, { profile, branding, workforce, policies });
@@ -129,13 +130,13 @@ module.exports = async function test(db, context) {
   check(schedule.versions[0].lateGraceSeconds === 600 && schedule.versions[0].days.filter(day => day.isWorkday).length === 5, 'Attendance uses the submitted work schedule and grace period');
   check((await db.organizationBranding.findUniqueOrThrow({ where: { organizationId: org.id } })).primaryColor === branding.primaryColor &&
     (await db.leaveType.count({ where: { organizationId: org.id } })) === 2 &&
-    (await db.organizationSubscription.findUniqueOrThrow({ where: { organizationId: org.id } })).status === 'ACTIVE',
-  'Branding, leave, and subscription use their existing configuration records');
+    !await db.organizationSubscription.findUnique({ where: { organizationId: org.id } }) && org.enabledServices.includes('PAYROLL'),
+  'Branding and leave are provisioned with manually approved services and no subscription');
   const second = input('real-estate');
   await register(db, second, proof);
   const secondSession = (await verify(db, messages.at(-1).code, proof)).session;
   const secondDraft = await drafts.verifiedApplication(db, secondSession);
-  await saveAll(secondSession, { profile: { ...profile, industry: 'Real estate', contactEmail: second.email },
+  await saveAll(secondSession, { services: ['HR', 'RECRUITMENT'], profile: { ...profile, industry: 'Real estate', contactEmail: second.email },
     branding: { primaryColor: '#17324D', accentColor: '#167D77' },
     workforce: { ...workforce, departments: ['Sales'], positions: ['Field Agent'], days: [2, 3, 4, 5, 6] },
     policies: { ...policies, planTier: 'BASIC', graceMinutes: 5, payFrequency: 'MONTHLY', careersEnabled: true } });
@@ -143,7 +144,9 @@ module.exports = async function test(db, context) {
   await review.reviewWorkspaceApplication(db, reviewer.id, secondDraft.registrationId, { decision: 'APPROVED', durationMonths: 6 }, decisionSender);
   const realtor = await db.organization.findUniqueOrThrow({ where: { slug: secondDraft.slug } });
   check(realtor.departments[0] === 'Sales' && org.departments[0] === 'Academics' && realtor.careersEnabled &&
-    realtor.defaultPayFrequency === 'MONTHLY' && org.defaultPayFrequency === 'SEMI_MONTHLY', 'Two approved organizations retain different workforce, payroll and careers settings');
+    realtor.defaultPayFrequency === null && org.defaultPayFrequency === 'SEMI_MONTHLY' && !realtor.enabledServices.includes('PAYROLL'), 'Two approved organizations retain different workforce, payroll and careers settings');
+  check(!await db.workScheduleGroup.count({ where: { organizationId: realtor.id } }) && !await db.leaveType.count({ where: { organizationId: realtor.id } }), 'Unselected modules do not create schedules or leave settings');
+  check((await proxy(request(realtor.slug + '.localhost:3000', '/dashboard/payroll'))).status === 404, 'Direct routes reject a disabled payroll service');
   const rejected = input('rejected');
   await register(db, rejected, proof);
   const rejectionSession = (await verify(db, messages.at(-1).code, proof)).session;

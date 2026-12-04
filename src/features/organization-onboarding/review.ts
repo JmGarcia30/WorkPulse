@@ -5,11 +5,11 @@ import { sendPlatformEmail } from '@/lib/email';
 import { localStorageProvider } from '@/lib/storage';
 import { initializeOrganization, OrganizationOnboardingError, workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
 import { activateWorkspaceApplicationSubscription } from '@/features/subscriptions/service';
-import { configuration, seconds } from './schema';
+import { configuration, recruitmentDocuments, seconds } from './schema';
 import { ApplicationError, lockApplication } from './drafts';
 
 const decisionInput = z.discriminatedUnion('decision', [
-  z.object({ decision: z.literal('APPROVED'), durationMonths: z.number().int().min(1).max(120) }),
+  z.object({ decision: z.literal('APPROVED'), durationMonths: z.number().int().min(1).max(120).optional() }),
   z.object({ decision: z.literal('REJECTED'), reason: z.string().trim().min(5).max(1000) }),
 ]);
 type Decision = z.infer<typeof decisionInput>;
@@ -46,16 +46,16 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
       const planTier = application.planTier;
       const { durationMonths } = decision.data;
       const registration = application.registration;
-      if (!registration.verifiedAt || !registration.passwordHash || !planTier) throw new ApplicationError('This application is missing verified registration details.');
-      const { profile, branding, workforce, policies } = configuration.parse(application.configuration);
-      if (policies.planTier !== planTier) throw new ApplicationError('The application subscription could not be verified.');
+      if (!registration.verifiedAt || !registration.passwordHash) throw new ApplicationError('This application is missing verified registration details.');
+      const { profile, services, branding, workforce, policies } = configuration.parse(application.configuration);
+      if (!services && (!planTier || !durationMonths || policies.planTier !== planTier)) throw new ApplicationError('The legacy application subscription could not be verified.');
       const provisioned = await initializeOrganization(tx, {
         name: registration.companyName, slug: application.slug, contactEmail: profile.contactEmail,
         timeZone: profile.timeZone, administratorEmail: registration.email,
       }, { name: registration.administratorName, passwordHash: null });
       const organizationId = provisioned.org.id;
       const userId = provisioned.user.id;
-      await activateWorkspaceApplicationSubscription(tx, reviewerId, { organizationId, planTier, durationMonths }, now);
+      if (!services && planTier && durationMonths) await activateWorkspaceApplicationSubscription(tx, reviewerId, { organizationId, planTier, durationMonths }, now);
       if (application.logo && application.logoMimeType) {
         const extensions: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
         const extension = extensions[application.logoMimeType];
@@ -64,13 +64,17 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
         uploadedKey = file.storageKey;
       }
       await tx.organization.update({ where: { id: organizationId }, data: {
-        industry: profile.industry, workforceSize: profile.size, careersEnabled: policies.careersEnabled,
+        hiringDocumentRequirements: services?.includes('RECRUITMENT') && policies.requiredRecruitmentDocuments ? Object.fromEntries(['TEACHING', 'NON_TEACHING'].map(category => [category,
+          [...new Set(policies.requiredRecruitmentDocuments)].map(type => ({ type, title: recruitmentDocuments[type], isRequired: true, isConditional: false, submissionTarget: 'Hiring team' }))])) : undefined,
+        industry: profile.industry, workforceSize: profile.size, careersEnabled: (!services || services.includes('RECRUITMENT')) && policies.careersEnabled,
         departments: workforce.departments, jobPositions: workforce.positions, employmentTypes: workforce.employmentTypes,
-        defaultPayFrequency: policies.payFrequency,
+        defaultPayFrequency: !services || services.includes('PAYROLL') ? policies.payFrequency : null,
+        enabledServices: services,
+        payrollCalendar: services?.includes('PAYROLL') ? { frequency: policies.payFrequency, lag: policies.payLagDays ?? 0, secondLag: policies.secondPayLagDays, cutoff: policies.cutoffDay ?? 15, anchor: policies.payrollAnchor ?? null } : undefined,
       } });
-      await tx.organizationBranding.create({ data: { organizationId, ...branding, logoStorageKey: uploadedKey,
+      await tx.organizationBranding.create({ data: { organizationId, displayName: services ? registration.companyName : undefined, ...branding, logoStorageKey: uploadedKey,
         address: profile.address, contactEmail: profile.contactEmail, contactPhone: profile.phone } });
-      await tx.workScheduleGroup.create({ data: {
+      if (!services || services.includes('ATTENDANCE')) await tx.workScheduleGroup.create({ data: {
         organizationId, scheduleKey: 'standard', name: 'Standard working hours', createdById: userId,
         versions: { create: { version: 1, displayName: 'Standard working hours', lateGraceSeconds: policies.graceMinutes * 60, createdById: userId,
           days: { create: Array.from({ length: 7 }, (_, index) => {
@@ -85,10 +89,13 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
           }) },
         } },
       } });
-      await tx.organizationPayrollPolicy.create({ data: { organizationId, version: 1, effectiveFrom: new Date(now.toISOString().slice(0, 10)),
-        dailyPayBasis: policies.dailyPayBasis, createdById: userId } });
+      if (!services || services.includes('PAYROLL')) await tx.organizationPayrollPolicy.create({ data: { organizationId, version: 1, effectiveFrom: new Date(now.toISOString().slice(0, 10)),
+        dailyPayBasis: policies.dailyPayBasis, createdById: userId,
+        lateDeductionRule: policies.lateRate ? 'PER_MINUTE' : 'NONE', lateDeductionParameter: policies.lateRate || null,
+        undertimeDeductionRule: policies.undertimeRate ? 'PER_MINUTE' : 'NONE', undertimeDeductionParameter: policies.undertimeRate || null,
+        absenceDeductionRule: policies.deductAbsences ? 'DAILY_RATE_PER_ABSENT_DAY' : 'NONE', overtimeHourlyRate: policies.overtimeRate || null } });
       const leave = [...policies.paidLeave.map(name => ({ name, isPaid: true })), ...policies.unpaidLeave.map(name => ({ name, isPaid: false }))];
-      if (leave.length) await tx.leaveType.createMany({ data: leave.map((type, index) => ({
+      if (leave.length && (!services || services.includes('LEAVE'))) await tx.leaveType.createMany({ data: leave.map((type, index) => ({
         organizationId, ...type, code: 'ORG-' + (index + 1), countingMode: 'SCHEDULED_WORK_DAYS',
         policyReference: 'Organization application. Review eligibility and entitlements in Leave settings.',
       })) });
@@ -96,7 +103,7 @@ export async function reviewWorkspaceApplication(db: PrismaClient, reviewerId: s
       await tx.platformOrganizationAudit.create({ data: { organizationId, actorAdministratorId: reviewerId,
         action: 'WORKSPACE_APPLICATION_APPROVED', operationKey: 'workspace-application:' + registrationId } });
       await tx.workspaceApplication.update({ where: { registrationId }, data: {
-        ...reviewed, status: 'APPROVED', durationMonths, logo: null, logoMimeType: null,
+        ...reviewed, status: 'APPROVED', durationMonths: services ? null : durationMonths, logo: null, logoMimeType: null,
       } });
     }, options);
   } catch (error) {

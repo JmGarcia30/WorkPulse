@@ -75,7 +75,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const filters = new URLSearchParams({ preset: range.preset, from: range.from, to: range.to, category: range.category ?? 'ALL' });
   const navigation = <AnalyticsNavigation view={view} filters={filters} />;
   if(data.level==='BASIC')return <div className="space-y-5">
-    <header><p className="wp-eyebrow">Workforce insights</p><h1 className="wp-page-title mt-1">HR Analytics</h1><p className="mt-2 text-sm">Basic analytics: workforce summary for {data.range.from} to {data.range.to}. Dates use {data.timeZone}.</p></header>
+    <header><p className="wp-eyebrow">Workforce insights</p><h1 className="wp-page-title mt-1">HR Analytics</h1><p className="mt-2 text-sm">Workforce summary for {data.range.from} to {data.range.to}. Dates use {data.timeZone}.</p></header>
     {filterError&&<p role="alert" className="wp-alert-danger">{filterError} Showing This Month instead.</p>}
     {navigation}
     {view !== 'descriptive' ? <p role="status" className="wp-card p-5 text-sm">This view is available with an active Pro subscription.</p> :
@@ -83,7 +83,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       ['Total employees',data.workforce.active + data.workforce.inactive + data.workforce.separated],['Active',data.workforce.active],['Inactive',data.workforce.inactive],['Separated',data.workforce.separated],
       ['Teaching',data.workforce.teaching],['Non-teaching',data.workforce.nonTeaching],['Probationary',data.workforce.probationary],['Regular',data.workforce.regular],['New employees in range',data.workforce.conversions],
     ]}/></Section>}
-    <p className="text-sm">Pro includes full attendance, leave, payroll and probation analytics and the existing analytics PDF report/export. Standard employee and attendance reports remain available in their modules.</p>
+
   </div>;
   const { workforce, attendance, leave, payroll, employment, recruitment } = data;
   const presetLink = (preset: string) => `/dashboard/analytics?${new URLSearchParams({ preset, category: range.category ?? 'ALL' })}`;

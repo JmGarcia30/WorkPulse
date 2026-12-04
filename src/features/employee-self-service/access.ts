@@ -1,4 +1,5 @@
 import { EmployeeAccountStatus, EmployeeStatus, Prisma, Role } from '@prisma/client';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { hasEmployeeSelfRole } from '@/lib/auth/access-roles';
 import type { UserSessionPayload } from '@/lib/auth/session';
 
@@ -6,7 +7,7 @@ export interface EmployeeSelfContext {
   user: { id: string; name: string; email: string; role: Role };
   account: { id: string; status: EmployeeAccountStatus };
   employee: { id: string; employeeNumber: string; firstName: string; lastName: string; email: string; status: EmployeeStatus };
-  organization: { id: string; name: string; timeZone: string };
+  organization: { id: string; name: string; timeZone: string; enabledServices?: string[] };
 }
 
 export class EmployeeSelfAccessError extends Error {
@@ -43,7 +44,7 @@ export async function resolveEmployeeSelfContext(session: UserSessionPayload | n
               employeeStatus: true,
             },
           },
-          organization: { select: { id: true, name: true, timeZone: true } },
+          organization: { select: { id: true, name: true, timeZone: true, enabledServices: true } },
         },
       },
     },
@@ -55,6 +56,7 @@ export async function resolveEmployeeSelfContext(session: UserSessionPayload | n
   if (!account || account.status !== EmployeeAccountStatus.ACTIVE || account.organizationId !== user.organizationId || account.employee.organizationId !== user.organizationId || account.employee.employeeStatus !== EmployeeStatus.ACTIVE) {
     throw new EmployeeSelfAccessError('ACCOUNT_UNAVAILABLE');
   }
+  if (!hasWorkspaceService(account.organization.enabledServices, 'ESS')) throw new EmployeeSelfAccessError('FORBIDDEN');
   return {
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
     account: { id: account.id, status: account.status },

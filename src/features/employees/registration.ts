@@ -1,4 +1,5 @@
 import 'server-only';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -20,7 +21,8 @@ export async function registerExistingEmployee(db: PrismaClient, actor: { organi
     const replay = await tx.employee.findUnique({ where: { registrationKey:input.registrationKey }, include:{ employeeAccount:{ include:{ audits:{ where:{ action:'EMPLOYEE_LINKED',details:{ path:['source'],equals:'DIRECT_REGISTRATION' } }, take:1 } } } } });
     if (replay) {
       const audit = replay.employeeAccount?.audits[0]?.details;
-      if (replay.organizationId !== actor.organizationId || !audit || typeof audit !== 'object' || Array.isArray(audit) || audit.registrationFingerprint !== fingerprint) throw new Error('This registration key has already been used. Reload the form.');
+      const saved = replay.registrationFingerprint ?? (audit && typeof audit === 'object' && !Array.isArray(audit) ? audit.registrationFingerprint : null);
+      if (replay.organizationId !== actor.organizationId || saved !== fingerprint) throw new Error('This registration key has already been used. Reload the form.');
       return { employeeId:replay.id, idempotent:true, invitation:null };
     }
     if (await tx.employee.findFirst({ where: { organizationId:actor.organizationId, OR:[{ employeeNumber:{ equals:input.employeeNumber,mode:'insensitive' } },{ email:{ equals:input.email,mode:'insensitive' } }] }, select:{ id:true } })) {
@@ -36,7 +38,7 @@ export async function registerExistingEmployee(db: PrismaClient, actor: { organi
         organizationSlug:organization.slug,policy });
     }
     const { employee, employmentRecord } = await createEmployeeWithEmployment(tx,{
-      employee:{ organizationId:actor.organizationId,registrationKey:input.registrationKey,employeeNumber:input.employeeNumber,
+      employee:{ organizationId:actor.organizationId,registrationKey:input.registrationKey,registrationFingerprint:fingerprint,employeeNumber:input.employeeNumber,
         firstName:input.firstName,lastName:input.lastName,email:input.email,phone:input.phone,employeeStatus:input.employeeStatus,createdById:actor.userId },
       employment:{ jobTitle:input.jobTitle,department:input.department,employmentCategory:input.employmentCategory,employmentType:input.employmentType,
         hireDate:input.startDate,startDate:input.startDate,effectiveFrom:input.startDate,employmentStatus:input.employmentStatus,
@@ -45,6 +47,7 @@ export async function registerExistingEmployee(db: PrismaClient, actor: { organi
     if (probation) await tx.probationRecord.create({ data:{ employeeId:employee.id,employmentRecordId:employmentRecord.id,category:input.employmentCategory,
       startedAt:input.startDate,expectedEndAt:probation.expectedEndAt,renewalCount:probation.renewalCount,maxRenewals:probation.maxRenewals,policySnapshot:probation.policySnapshot } });
     await tx.employeeStatusHistory.create({ data:{ employeeId:employee.id,toStatus:input.employeeStatus,changedById:actor.userId,reason:`Direct existing-employee registration: ${input.registrationReason}` } });
+    if (!hasWorkspaceService(organization.enabledServices, 'ESS')) return { employeeId: employee.id, idempotent: false, invitation: null };
     const account = await provisionEmployeeAccountInTransaction(tx,{
       organizationId:actor.organizationId,employeeId:employee.id,actorUserId:actor.userId,role:input.role,
       existingUserId:input.existingUserId || undefined,allowInactive:true,invitation,

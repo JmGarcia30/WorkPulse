@@ -23,7 +23,7 @@ export function PayrollReviewTable({ entries, selectedPeriodName, isPeriodFinali
       <thead><tr>{['Employee', 'Basic Pay', 'Additional Earnings', 'Gross Pay', 'Deductions', 'Net Pay', 'Status'].map(label => <th scope="col" key={label} className="p-3">{label}</th>)}</tr></thead>
       <tbody>{visible.map(entry => <tr key={entry.id} className="border-t align-top">
         <th scope="row" className="p-3"><a href={`#payroll-detail-${entry.id}`} onClick={() => setExpanded(entry.id)} className="underline">{entry.firstName} {entry.lastName}</a><span className="block text-xs font-normal">{entry.employeeNumber}</span></th>
-        <td className="p-3">{entry.baseAmountFormatted}</td>
+        <td className="p-3">{entry.baseAmountFormatted}{entry.payableHours && <span className="block text-xs text-slate-600">{entry.payableHours} payable hours</span>}</td>
         <td className="p-3">{entry.additionalEarnings?.length ? entry.additionalEarnings.map(row => <p key={row.id}>{row.description ?? row.kind}: {entry.currency} {row.amount}</p>) : 'None recorded'}</td>
         <td className="p-3">{entry.grossAmountFormatted}</td><td className="p-3">{entry.totalDeductionsFormatted}</td><td className="p-3 font-bold">{entry.netAmountFormatted}</td><td className="p-3">{entry.status}<p className="text-xs text-amber-900">{entry.issueMessage}</p></td>
       </tr>)}</tbody>

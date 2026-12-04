@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import { canManageInterviews, canEvaluateCandidate } from '@/lib/permissions/rbac';
 import {
   InterviewType,
@@ -57,7 +57,7 @@ export interface UpdateEvaluationInput {
  * Fetch active users for interviewer selection, strictly scoped to the caller's organization.
  */
 export async function getOrganizationInterviewers() {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageInterviews(user)) {
     return [];
   }
@@ -78,7 +78,7 @@ export async function getOrganizationInterviewers() {
  * Schedule a new interview for a candidate application.
  */
 export async function createInterviewAction(input: CreateInterviewInput) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageInterviews(user)) {
     return { error: 'Unauthorized to schedule interviews.' };
   }
@@ -233,7 +233,7 @@ export async function updateInterviewAction(
   interviewId: string,
   input: UpdateInterviewInput
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageInterviews(user)) {
     return { error: 'Unauthorized to update interview.' };
   }
@@ -329,7 +329,7 @@ export async function updateInterviewStatusAction(
   interviewId: string,
   newStatus: InterviewStatus
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageInterviews(user)) {
     return { error: 'Unauthorized to change interview status.' };
   }
@@ -371,7 +371,7 @@ export async function updateInterviewStatusAction(
  * Explicit workflow: Interview must be in user's tenant, and completion status is set to COMPLETED.
  */
 export async function createEvaluationAction(input: CreateEvaluationInput) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canEvaluateCandidate(user)) {
     return { error: 'Unauthorized to evaluate candidates.' };
   }
@@ -489,7 +489,7 @@ export async function updateEvaluationAction(
   evaluationId: string,
   input: UpdateEvaluationInput
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canEvaluateCandidate(user)) {
     return { error: 'Unauthorized to update evaluation.' };
   }

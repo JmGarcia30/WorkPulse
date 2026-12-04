@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { headers } from 'next/headers';
+import { requireOrganizationService } from '@/lib/auth/service-access';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { resolveRequestTenant } from '@/lib/tenant/server';
 import { databaseSlugForTenant, classifyRequestHost } from '@/lib/tenant/host';
@@ -9,7 +10,9 @@ import { databaseSlugForTenant, classifyRequestHost } from '@/lib/tenant/host';
 // request-tenant boundary as the recruitment workspace and download handlers.
 export async function getDocumentStaffContext() {
   try {
-    return await requireBackOfficeContext();
+    const actor = await requireBackOfficeContext();
+    await requireOrganizationService(actor.organizationId, 'RECRUITMENT');
+    return actor;
   } catch (error) {
     if (error instanceof Error && ['UNAUTHENTICATED', 'FORBIDDEN'].includes(error.message)) return null;
     throw error;

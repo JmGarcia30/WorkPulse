@@ -20,7 +20,7 @@ type FinalizedSnapshot = {
     };
     leaveTreatmentsApplied?: Array<{ requestId?: string; typeCode?: string; typeName?: string; payrollTreatment?: string }>;
   };
-  calculation?: { baseAmount?: string; grossAmount?: string; totalDeductions?: string; netAmount?: string };
+  calculation?: { payableSeconds?: number | null; baseAmount?: string; grossAmount?: string; totalDeductions?: string; netAmount?: string };
   attendanceSummary?: { scheduledWorkdays?: number; presentDays?: number; absentDays?: number; approvedLeaveDays?: number; lateOccurrences?: number };
   leaveSummary?: {
     approvedDays?: number; approvedUnits?: string; paidDays?: number; unpaidDays?: number; noPayrollEffectDays?: number;
@@ -89,6 +89,7 @@ function toPayslip(entry: FinalizedEntry) {
       finalizedAt: entry.payrollPeriod.finalizedAt!.toISOString(),
     },
     calculation: {
+      payableSeconds: snapshot.calculation?.payableSeconds ?? null,
       additionalEarnings: payrollEarningsBreakdown(entry.calculationSnapshot),
       basePay: snapshot.calculation!.baseAmount!, grossPay: snapshot.calculation!.grossAmount!,
       totalDeductions: snapshot.calculation!.totalDeductions!, netPay: snapshot.calculation!.netAmount!,

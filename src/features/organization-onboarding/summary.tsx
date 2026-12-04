@@ -1,9 +1,11 @@
-﻿import { dailyPayBases, payFrequencies, weekdays, type Configuration } from './schema';
+﻿import { hasWorkspaceService, serviceLabels } from '@/lib/tenant/services';
+import { dailyPayBases, payFrequencies, weekdays, type Configuration } from './schema';
 
 export function ApplicationSummary({ data, organization, email, workspace }: {
   data: Configuration; organization: string; email: string; workspace: string;
 }) {
-  const { profile, branding, workforce, policies } = data;
+  const { profile, services, branding, workforce, policies } = data;
+  const has = (service: keyof typeof serviceLabels) => hasWorkspaceService(services, service);
   const groups = [
     { title: 'Organization profile', rows: [
       ['Organization', organization], ['Industry', profile.industry], ['Size', profile.size],
@@ -15,15 +17,16 @@ export function ApplicationSummary({ data, organization, email, workspace }: {
     ] },
     { title: 'Workforce structure', rows: [
       ['Departments', workforce.departments.join(', ')], ['Job positions', workforce.positions.join(', ')],
-      ['Employment types', workforce.employmentTypes.join(', ')], ['Working days', workforce.days.map(day => weekdays[day - 1]).join(', ')],
+      ['Employment types', workforce.employmentTypes.join(', ')], ...has('ATTENDANCE') ? [['Working days', workforce.days.map(day => weekdays[day - 1]).join(', ')],
       ['Working hours', workforce.start + ' to ' + workforce.end],
-      ['Meal break', workforce.breakStart ? workforce.breakStart + ' for 1 hour' : 'None configured'],
+      ['Meal break', workforce.breakStart ? workforce.breakStart + ' for 1 hour' : 'None configured']] : [],
     ] },
     { title: 'HR configuration', rows: [
-      ['Attendance', 'Clock in and out on working days · ' + policies.graceMinutes + ' min grace'],
-      ['Payroll frequency', payFrequencies[policies.payFrequency]], ['Daily pay basis', dailyPayBases[policies.dailyPayBasis]],
-      ['Paid leave', policies.paidLeave.join(', ') || 'None configured'], ['Unpaid leave', policies.unpaidLeave.join(', ') || 'None configured'],
-      ['Career portal', policies.careersEnabled ? 'Enabled' : 'Disabled'], ['Subscription', policies.planTier === 'PRO' ? 'Pro' : 'Basic'],
+      ...(has('ATTENDANCE') ? [['Attendance', policies.graceMinutes + ' minute grace period']] : []),
+      ...(has('PAYROLL') ? [['Payroll frequency', payFrequencies[policies.payFrequency]], ['Daily pay basis', dailyPayBases[policies.dailyPayBasis]],
+        ['Payday', (policies.payLagDays ?? 0) + ' calendar days after cutoff'], ...(policies.payFrequency === 'SEMI_MONTHLY' ? [['First cutoff day', policies.cutoffDay ?? 15], ['Second payday', (policies.secondPayLagDays ?? policies.payLagDays ?? 0) + ' calendar days after month-end']] : []), ['Overtime hourly rate', policies.overtimeRate ?? 0], ['Late deduction per minute', policies.lateRate ?? 0], ['Undertime deduction per minute', policies.undertimeRate ?? 0], ['Absence deduction', policies.deductAbsences ? 'Daily rate' : 'None']] : []),
+      ...(has('LEAVE') ? [['Paid leave', policies.paidLeave.join(', ') || 'None configured'], ['Unpaid leave', policies.unpaidLeave.join(', ') || 'None configured']] : []),
+      ...(has('RECRUITMENT') ? [['Career portal', policies.careersEnabled ? 'Enabled' : 'Disabled']] : []), ['Requested services', services?.map(service => serviceLabels[service]).join(', ') ?? (policies.planTier === 'PRO' ? 'Legacy Pro application' : 'Legacy Basic application')],
     ] },
   ];
   return <div className="grid gap-4 sm:grid-cols-2">

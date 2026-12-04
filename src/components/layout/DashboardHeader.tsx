@@ -12,7 +12,7 @@ import { DashboardProfileLink } from './DashboardProfileLink';
 import { logoutAction } from '@/lib/auth/actions';
 import { resolveTenantHref, stripTenantPrefix } from '@/lib/tenant/navigation';
 
-export function DashboardHeader({ orgName, orgSlug, role, hrNotifications = [] }: { orgName: string; orgSlug?: string; role: Role; hrNotifications?: HeaderNotification[] }) {
+export function DashboardHeader({ orgName, orgSlug, role, services, hrNotifications = [] }: { orgName: string; orgSlug?: string; role: Role; services?: string[]; hrNotifications?: HeaderNotification[] }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const labelMap: Record<string, string> = {
@@ -113,7 +113,7 @@ export function DashboardHeader({ orgName, orgSlug, role, hrNotifications = [] }
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <DashboardSidebarNav orgSlug={orgSlug} role={role} onNavigate={() => setMobileOpen(false)} />
+              <DashboardSidebarNav orgSlug={orgSlug} role={role} services={services} onNavigate={() => setMobileOpen(false)} />
             </div>
             {(role === Role.HR_ADMIN || role === Role.ORGANIZATION_ADMIN) && (
               <div className="border-t border-white/10 px-4 py-2">

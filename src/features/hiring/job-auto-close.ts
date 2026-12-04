@@ -16,6 +16,7 @@ export async function closeExpiredJobs(
 ): Promise<JobCloseResult> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 300) throw new Error('Invalid job batch size.');
   const orgs = await db.organization.findMany({
+    where: { OR: [{ enabledServices: { isEmpty: true } }, { enabledServices: { has: 'RECRUITMENT' } }] },
     select: { id: true, timeZone: true },
     orderBy: { id: 'asc' },
   });

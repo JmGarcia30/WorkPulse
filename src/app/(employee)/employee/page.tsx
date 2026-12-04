@@ -1,3 +1,6 @@
+import { requireEmployeeSelfContext } from '@/features/employee-self-service/context';
+import { workspaceRouteAllowed } from '@/lib/tenant/services';
+import { requestWorkspacePath } from '@/lib/tenant/server';
 import Link from 'next/link';
 import {
   Banknote,
@@ -46,6 +49,18 @@ const formatDate = (value: Date | string | null | undefined) => {
 };
 
 export default async function EmployeeDashboardPage() {
+  const context = await requireEmployeeSelfContext();
+  const services = context.organization.enabledServices;
+  if (services?.length) {
+    const available = [
+      { href: '/employee/attendance', label: 'Attendance' }, { href: '/employee/leave', label: 'Leave' },
+      { href: '/employee/payroll', label: 'Payslips' }, { href: '/employee/employment', label: 'Employment' },
+      { href: '/employee/profile', label: 'Profile' },
+    ].filter(link => workspaceRouteAllowed(services, link.href));
+    return <section className="space-y-5"><h1 className="text-xl font-semibold">Welcome, {context.employee.firstName}</h1>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{await Promise.all(available.map(async link => <Link key={link.href} className="wp-card p-5 font-semibold" href={await requestWorkspacePath(link.href)}>{link.label}</Link>))}</div>
+    </section>;
+  }
   const data = await getMyDashboard();
   const employment = data.profile?.employee.employmentRecords[0];
   const schedule = data.profile?.schedule;

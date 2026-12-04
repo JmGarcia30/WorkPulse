@@ -23,7 +23,7 @@ export async function getPayrollReadiness(input: { organizationId: string; actor
     let government: string | null = row.input ? null : row.reusable ? 'Review and reuse verified setup below.' : 'Verify government coverage, contribution bases and tax classification in Payroll Settings.';
     try {
       validateTableContext(period.payDate.toISOString().slice(0, 10), compensation?.payFrequency as 'MONTHLY' | 'SEMI_MONTHLY');
-      if (compensation && (compensation.compensationType !== 'MONTHLY' || compensation.currency !== 'PHP')) government = 'This compensation arrangement needs a supported statutory calculation method before generation.';
+      if (compensation && (compensation.currency !== 'PHP')) government = 'This compensation arrangement needs a supported statutory calculation method before generation.';
       if (row.input) {
         const context = { currency: 'PHP' as const, contributionMonth: period.periodStart.toISOString().slice(0, 7), arrangement: row.input.arrangement };
         const liabilities = [
@@ -31,15 +31,15 @@ export async function getPayrollReadiness(input: { organizationId: string; actor
           calculatePhilHealth({ ...context, coverage: row.input.coverage.PHILHEALTH, monthlyBasicSalary: row.input.monthlyPhilHealthBasic }),
           calculatePagIbig({ ...context, coverage: row.input.coverage.PAGIBIG, monthlyFundSalary: row.input.monthlyPagIbigFundSalary }),
         ];
-        if (!row.inputLocked && government === null && compensation?.payFrequency === 'SEMI_MONTHLY' && period.periodStart.getUTCDate() === 16) {
+        if (!row.inputLocked && government === null && compensation?.payFrequency === 'SEMI_MONTHLY' && period.periodStart.getUTCDate() !== 1) {
           government = await secondCutoffContributionIssue(db, { organizationId: input.organizationId, employeeId: row.id, period, liabilities });
         }
-        if (compensation && !compensation.baseRate.eq(row.input.monthlyPhilHealthBasic)) government = 'Review PhilHealth basic salary after the compensation change.';
+        if (compensation?.compensationType === 'MONTHLY' && !compensation.baseRate.eq(row.input.monthlyPhilHealthBasic)) government = 'Review PhilHealth basic salary after the compensation change.';
       }
     } catch (e) { government = e instanceof Error ? e.message : 'No verified statutory rules cover this period.'; }
     const history = !row.opening ? 'Verify opening tax and benefit history; do not assume zero balances.' : row.opening.payDate > period.payDate.toISOString().slice(0, 10) ? 'Opening history starts after this payment date.' : null;
     const policy = policyResult.policy;
-    const attendanceRequired = compensation?.compensationType === 'DAILY' || !!policy && [policy.lateDeductionRule, policy.absenceDeductionRule, policy.undertimeDeductionRule].some(rule => rule !== 'NONE');
+    const attendanceRequired = !!compensation && compensation.compensationType !== 'MONTHLY' || !!policy && [policy.lateDeductionRule, policy.absenceDeductionRule, policy.undertimeDeductionRule].some(rule => rule !== 'NONE');
     const attendanceIssue = policyResult.error ?? (attendanceRequired ? attendanceReadinessIssue(attendance.filter(d => d.employeeId === row.id), inclusiveCalendarDays(period.periodStart, period.periodEnd)) : null);
     const issues = [salary, government, history, attendanceIssue].filter((v): v is string => !!v);
     return { employeeId: row.id, employeeName: `${row.firstName} ${row.lastName}`, salary: salary ?? `${compensation?.currency} ${compensation?.baseRate.toFixed(2)} · ${compensation?.payFrequency.replaceAll('_', ' ').toLowerCase()}`, government: government ?? 'Verified period setup', history: history ?? 'Verified opening history saved', attendance: attendanceIssue ?? (attendanceRequired ? 'Attendance resolved' : 'No attendance deduction under current policy'), ready: issues.length === 0, status: issues.length === 0 ? 'Ready' as const : !compensation || !row.opening || !row.input && !row.reusable ? 'Needs Setup' as const : 'Needs Review' as const, action: issues.join(' ') || 'Generate payroll; calculation and ledger checks follow.' };

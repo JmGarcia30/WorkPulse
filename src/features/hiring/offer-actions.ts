@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import { canManageOffers, canApproveOffer } from '@/lib/permissions/rbac';
 import { OfferStatus, PayFrequency } from '@prisma/client';
 import {
@@ -43,7 +43,7 @@ export interface UpdateOfferInput {
  * Enforces multi-tenant derivation and single active offer business rule.
  */
 export async function createOfferAction(input: CreateOfferInput) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageOffers(user)) {
     return { error: 'Unauthorized to create employment offers.' };
   }
@@ -190,7 +190,7 @@ export async function updateOfferStatusAction(
   newStatus: OfferStatus,
   actionNotes?: string
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageOffers(user)) {
     return { error: 'Unauthorized to modify offer status.' };
   }
@@ -292,7 +292,7 @@ export async function updateOfferDetailsAction(
   offerId: string,
   input: UpdateOfferInput
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageOffers(user)) {
     return { error: 'Unauthorized to update offer details.' };
   }
@@ -420,7 +420,7 @@ export async function executeContractAction(
     signedByEmployee: boolean;
   }
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageOffers(user)) {
     return { error: 'Unauthorized to record contract execution.' };
   }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/session';
+import { getServiceSession } from '@/lib/auth/service-access';
 import { canManageAssessments, canRecordAssessmentResult } from '@/lib/permissions/rbac';
 import { AssessmentStatus, AssessmentType } from '@prisma/client';
 import { isValidAssessmentTransition } from './assessment-pipeline';
@@ -29,7 +29,7 @@ export interface SubmitAssessmentResultInput {
  * Fetch active users for assessment evaluator selection, strictly scoped to caller's organization.
  */
 export async function getOrganizationEvaluators() {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageAssessments(user)) {
     return [];
   }
@@ -50,7 +50,7 @@ export async function getOrganizationEvaluators() {
  * Assign a new pre-employment assessment to a candidate application.
  */
 export async function createAssessmentAction(input: CreateAssessmentInput) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageAssessments(user)) {
     return { error: 'Unauthorized to create or assign assessments.' };
   }
@@ -149,7 +149,7 @@ export async function submitAssessmentResultAction(
   assessmentId: string,
   input: SubmitAssessmentResultInput
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canRecordAssessmentResult(user)) {
     return { error: 'Unauthorized to record assessment results.' };
   }
@@ -250,7 +250,7 @@ export async function updateAssessmentStatusAction(
   assessmentId: string,
   newStatus: AssessmentStatus
 ) {
-  const user = await getSession();
+  const user = await getServiceSession('RECRUITMENT');
   if (!user || !canManageAssessments(user)) {
     return { error: 'Unauthorized to change assessment status.' };
   }
