@@ -14,10 +14,12 @@ import {
 import { prisma } from '@/lib/db/prisma';
 import { UserSessionPayload } from '@/lib/auth/session';
 import {
+  canViewAnalytics,
   canViewEmployees,
   canViewHiringData,
   canViewPayroll,
 } from '@/lib/permissions/rbac';
+import { hasWorkspaceService } from '@/lib/tenant/services';
 import { getRequestOrganizationBranding } from '@/lib/tenant/server';
 import type { OrganizationBrandingView } from '@/features/organization-branding/read-model';
 import {
@@ -90,9 +92,13 @@ export interface DashboardViewModel {
   asOfFormatted: string;
   permissions: {
     hasHrAccess: boolean;
+    hasAttendanceAccess: boolean;
+    hasLeaveAccess: boolean;
     hasPayrollAccess: boolean;
     hasHiringAccess: boolean;
+    hasAnalyticsAccess: boolean;
   };
+  enabledServices: string[];
   headerStats: {
     newHires: number;
     attendanceRate: number | null; // Reliable H3 attendance rate, percentage
@@ -129,14 +135,21 @@ export interface DashboardViewModel {
   attentionQueue: AttentionItemDetail[];
 }
 
-export async function readDashboardData(session: UserSessionPayload, asOf = new Date(), db: Prisma.TransactionClient = prisma, suppliedBranding?: OrganizationBrandingView): Promise<DashboardViewModel | null> {
+export async function readDashboardData(session: UserSessionPayload, asOf = new Date(), db: Prisma.TransactionClient = prisma, suppliedBranding?: OrganizationBrandingView, suppliedServices?: string[]): Promise<DashboardViewModel | null> {
   const organizationId = session.organizationId;
-  const branding = suppliedBranding ?? await getRequestOrganizationBranding(organizationId);
+  const [branding, orgServicesRow] = await Promise.all([
+    suppliedBranding ?? getRequestOrganizationBranding(organizationId),
+    suppliedServices !== undefined ? Promise.resolve({ enabledServices: suppliedServices }) : db.organization.findUnique({ where: { id: organizationId }, select: { enabledServices: true } }),
+  ]);
   if (!branding || branding.organizationId !== organizationId) return null;
 
-  const hasHrAccess = canViewEmployees(session);
-  const hasPayrollAccess = canViewPayroll(session);
-  const hasHiringAccess = canViewHiringData(session);
+  const enabledServices = orgServicesRow?.enabledServices ?? [];
+  const hasHrAccess = canViewEmployees(session) && hasWorkspaceService(enabledServices, 'HR');
+  const hasAttendanceAccess = canViewEmployees(session) && hasWorkspaceService(enabledServices, 'ATTENDANCE');
+  const hasLeaveAccess = canViewEmployees(session) && hasWorkspaceService(enabledServices, 'LEAVE');
+  const hasPayrollAccess = canViewPayroll(session) && hasWorkspaceService(enabledServices, 'PAYROLL');
+  const hasHiringAccess = canViewHiringData(session) && hasWorkspaceService(enabledServices, 'RECRUITMENT');
+  const hasAnalyticsAccess = canViewAnalytics(session) && hasWorkspaceService(enabledServices, 'ANALYTICS');
 
   const timeZone = branding.timeZone;
   const todayStr = attendanceDateForInstant(asOf, timeZone);
@@ -166,7 +179,7 @@ export async function readDashboardData(session: UserSessionPayload, asOf = new 
   // One bounded grouped read replaces today/month/week fan-out. Keep each card's
   // original predicates: Present Today includes leave; donut/trend exclude it.
   type AttendanceGroup = { attendanceDate: Date; attendanceStatus: AttendanceStatus; disposition: string; count: bigint; finalized: bigint; late: bigint };
-  const attendancePromise = hasHrAccess ? Promise.resolve(db.$queryRaw<AttendanceGroup[]>(Prisma.sql`
+  const attendancePromise = hasAttendanceAccess ? Promise.resolve(db.$queryRaw<AttendanceGroup[]>(Prisma.sql`
     SELECT "attendanceDate", "attendanceStatus", "disposition", COUNT(*) AS "count",
       COUNT(*) FILTER (WHERE "finalizedAt" IS NOT NULL AND "disposition" = 'NORMAL'
         AND "attendanceStatus" IN ('PRESENT','ABSENT','INCOMPLETE')) AS "finalized",
@@ -209,7 +222,7 @@ export async function readDashboardData(session: UserSessionPayload, asOf = new 
   ] = await Promise.all([
     workforcePromise.then(rows => Number(rows[0]?.active ?? 0)),
     attendancePromise.then(rows => rows.filter(row => row.attendanceDate.toISOString().slice(0, 10) === todayStr && row.attendanceStatus === 'PRESENT').reduce((sum, row) => sum + Number(row.count), 0)),
-    db.job.count({ where: { organizationId, status: JobStatus.PUBLISHED } }),
+    hasHiringAccess ? db.job.count({ where: { organizationId, status: JobStatus.PUBLISHED } }) : Promise.resolve(0),
     workforcePromise.then(rows => Number(rows[0]?.hires ?? 0)),
     attendancePromise.then(rows => [AttendanceStatus.PRESENT, AttendanceStatus.ABSENT, AttendanceStatus.INCOMPLETE].map(status => ({ attendanceStatus: status, _count: { _all: rows.filter(row => row.attendanceStatus === status && row.attendanceDate >= monthRange.fromDate && row.attendanceDate <= monthRange.toDate).reduce((sum, row) => sum + Number(row.finalized), 0) } }))),
     attendancePromise.then(rows => rows.filter(row => row.attendanceDate.toISOString().slice(0, 10) === todayStr).map(row => ({ ...row, _count: { _all: Number(row.count) } }))),
@@ -279,7 +292,7 @@ export async function readDashboardData(session: UserSessionPayload, asOf = new 
       : Promise.resolve([]),
 
     // 11. Approved employee leave dates
-    hasHrAccess
+    hasLeaveAccess
       ? db.leaveRequestDay.findMany({
           where: {
             organizationId,
@@ -312,22 +325,26 @@ export async function readDashboardData(session: UserSessionPayload, asOf = new 
       : Promise.resolve([]),
 
     // 12. Application stage counts
-    db.application.groupBy({
-      by: ['status'],
-      where: { job: { organizationId } },
-      _count: { _all: true },
-    }),
+    hasHiringAccess
+      ? db.application.groupBy({
+          by: ['status'],
+          where: { job: { organizationId } },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
 
     // 13. Onboarding count
-    db.onboardingProcess.count({
-      where: {
-        application: { job: { organizationId } },
-        status: 'IN_PROGRESS',
-      },
-    }),
+    hasHiringAccess
+      ? db.onboardingProcess.count({
+          where: {
+            application: { job: { organizationId } },
+            status: 'IN_PROGRESS',
+          },
+        })
+      : Promise.resolve(0),
 
     // 14. Pending leave requests (for Action Queue)
-    hasHrAccess
+    hasLeaveAccess
       ? db.leaveRequest.findMany({
           where: { organizationId, status: LeaveRequestStatus.PENDING },
           include: {
@@ -792,9 +809,13 @@ export async function readDashboardData(session: UserSessionPayload, asOf = new 
     }).format(asOf),
     permissions: {
       hasHrAccess,
+      hasAttendanceAccess,
+      hasLeaveAccess,
       hasPayrollAccess,
       hasHiringAccess,
+      hasAnalyticsAccess,
     },
+    enabledServices,
     headerStats: {
       newHires: newHiresCount,
       attendanceRate,

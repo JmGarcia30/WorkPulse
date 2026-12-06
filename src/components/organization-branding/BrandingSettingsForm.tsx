@@ -31,7 +31,7 @@ export function BrandingSettingsForm({ branding }: { branding: OrganizationBrand
         <input type="hidden" name="kind" value={kind} /><p className="wp-label">{kind === 'logo' ? 'Organization logo' : 'Login image'}</p>
         <p className="text-xs text-[var(--wp-text-muted)]">PNG, JPEG, or WebP. {kind === 'logo' ? 'Maximum 2 MB.' : 'Maximum 5 MB.'}</p>
         <input required name="file" type="file" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm" />
-        <button className="wp-button-secondary" disabled={assetPending}>Upload</button>
+        <button className="wp-button-secondary" disabled={assetPending}>{assetPending ? 'Uploading…' : 'Upload'}</button>
       </form>)}
       <Result state={assetState} />
     </div>

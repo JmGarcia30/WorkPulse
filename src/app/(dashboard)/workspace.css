@@ -38,7 +38,8 @@
 }
 
 .wp-workspace.wp-tenant-shell {
-  background: #282934;
+  background: var(--tenant-primary, #282934);
+  color: var(--tenant-primary-foreground, #ffffff);
 }
 
 .wp-workspace .wp-tenant-sidebar {

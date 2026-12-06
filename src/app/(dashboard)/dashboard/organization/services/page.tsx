@@ -1,4 +1,5 @@
 import { InitialPayrollSetup } from '@/components/payroll/InitialPayrollSetup';
+import { SubmitButton } from '@/components/ui/SubmitButton';
 import { TenantLink } from '@/components/ui/TenantLink';
 import { notFound } from 'next/navigation';
 import { requireBackOfficeContext } from '@/lib/auth/guards';
@@ -41,7 +42,7 @@ export default async function WorkspaceServicesPage() {
         <input type="checkbox" name="services" value={service} defaultChecked={selected.includes(service)} disabled={service === 'HR'} /> {serviceLabels[service]}
       </label>)}
       <p className="text-sm">Payroll and Leave include Attendance for work schedules. Changes take effect after platform review.</p>
-      <button className="wp-button-primary w-fit">Request service changes</button>
+      <SubmitButton idleLabel="Request service changes" pendingLabel="Submitting request..." className="wp-button-primary w-fit" />
     </form>
   </section>;
 }

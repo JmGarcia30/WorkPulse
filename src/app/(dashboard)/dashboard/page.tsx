@@ -1,6 +1,4 @@
 import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
-import Link from 'next/link';
-import { serviceLabels, type WorkspaceService } from '@/lib/tenant/services';
 import { redirect } from 'next/navigation';
 import { Role } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -14,6 +12,7 @@ import { WeeklyAttendanceTrend } from '@/components/dashboard/WeeklyAttendanceTr
 import { HrSchedulePanel } from '@/components/dashboard/HrSchedulePanel';
 import { HiringPipelineWidget } from '@/components/dashboard/HiringPipelineWidget';
 import { RequiresAttentionWidget } from '@/components/dashboard/RequiresAttentionWidget';
+import { TenantLink } from '@/components/ui/TenantLink';
 
 export default async function DashboardPage() {
   const user = await getBackOfficeReadContext();
@@ -34,34 +33,16 @@ export default async function DashboardPage() {
     }
   }
 
-  const access = await prisma.organization.findUnique({ where: { id: user.organizationId }, select: { enabledServices: true, name: true } });
-  if (access?.enabledServices.length) {
-    const routes: Partial<Record<WorkspaceService, string>> = {
-      HR: '/dashboard/employees', RECRUITMENT: '/dashboard/hiring/pipeline', ATTENDANCE: '/dashboard/attendance',
-      PAYROLL: '/dashboard/payroll', LEAVE: '/dashboard/leave', ANALYTICS: '/dashboard/analytics',
-    };
-    const hiringOnly = user.role === Role.HIRING_MANAGER;
-    const financeOnly = user.role === Role.FINANCE_OFFICER;
-    const available = Object.entries(routes).filter(([service]) =>
-      access.enabledServices.includes(service) &&
-      (!hiringOnly || service === 'RECRUITMENT') &&
-      (!financeOnly || service === 'PAYROLL')
-    );
-    return <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">{access.name}</h1>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {await Promise.all(available.map(async ([service, route]) => <Link key={service} className="wp-card p-5 font-semibold" href={await requestWorkspacePath(route)}>
-          {serviceLabels[service as WorkspaceService]}
-        </Link>))}
-      </div>
-    </div>;
-  }
-
   const data = await readDashboardData(user);
 
   if (!data) {
     redirect('/login');
   }
+
+  const showOnboardingActions =
+    data.enabledServices.length > 0 &&
+    data.summaryCards.totalEmployees === 0 &&
+    data.summaryCards.openPositions === 0;
 
   return (
     <div className="space-y-6">
@@ -69,29 +50,72 @@ export default async function DashboardPage() {
       <DashboardHeader
         userName={data.user.firstName}
         newHires={data.headerStats.newHires}
-        attendanceRate={data.headerStats.attendanceRate}
+        attendanceRate={data.permissions.hasAttendanceAccess ? data.headerStats.attendanceRate : null}
         pendingActionsCount={data.headerStats.pendingActionsCount}
         asOfFormatted={data.asOfFormatted}
       />
 
+      {showOnboardingActions && (
+        <section aria-label="Workspace quick actions" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_3px_16px_rgba(30,35,40,0.05)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#282934]">Get started with your workspace</h2>
+              <p className="mt-0.5 text-xs text-[#62636B]">
+                Add your team and finish configuring the services enabled for your organization.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {data.permissions.hasHrAccess && (
+                <TenantLink href="/dashboard/employees/new" className="wp-button-primary px-3.5 py-2 text-xs">
+                  Add employee
+                </TenantLink>
+              )}
+              {data.permissions.hasAttendanceAccess && (
+                <TenantLink href="/dashboard/attendance/schedules" className="wp-button-secondary px-3.5 py-2 text-xs">
+                  Work schedules
+                </TenantLink>
+              )}
+              {data.permissions.hasHiringAccess && (
+                <TenantLink href="/dashboard/hiring/jobs/new" className="wp-button-secondary px-3.5 py-2 text-xs">
+                  Post job opening
+                </TenantLink>
+              )}
+              {data.permissions.hasPayrollAccess && (
+                <TenantLink href="/dashboard/payroll" className="wp-button-secondary px-3.5 py-2 text-xs">
+                  Open payroll
+                </TenantLink>
+              )}
+              {(user.role === Role.ORGANIZATION_ADMIN || user.role === Role.HR_ADMIN) && (
+                <TenantLink href="/dashboard/organization/services" className="wp-button-secondary px-3.5 py-2 text-xs">
+                  Workspace services
+                </TenantLink>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Main & Middle Area: CSS Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        {/* Left Side: First Row (3 Metric Cards) + Middle Row (Donut & Trend) */}
+        {/* Left Side: First Row (Metric Cards) + Middle Row (Donut & Trend / Pipeline) */}
         <div className="xl:col-span-8 flex flex-col gap-5">
-          {/* First Row — Three Summary Cards */}
+          {/* First Row — Modular Summary Cards */}
           <DashboardSummaryCards
             totalEmployees={data.summaryCards.totalEmployees}
             presentToday={data.summaryCards.presentToday}
             openPositions={data.summaryCards.openPositions}
             hasHrAccess={data.permissions.hasHrAccess}
+            hasAttendanceAccess={data.permissions.hasAttendanceAccess}
+            hasHiringAccess={data.permissions.hasHiringAccess}
+            hasPayrollAccess={data.permissions.hasPayrollAccess}
             totalCandidates={data.pipeline.totalActiveCandidates}
             scheduledInterviews={
               data.schedule.events.filter((e) => e.type === 'INTERVIEW').length
             }
           />
 
-          {/* Middle Row — Attendance Tracker & Weekly Attendance Trend */}
-          {data.permissions.hasHrAccess ? (
+          {/* Middle Row — Attendance Tracker & Weekly Attendance Trend (when Attendance enabled & authorized) */}
+          {data.permissions.hasAttendanceAccess ? (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 flex-1 items-stretch">
               <div className="md:col-span-5 h-full">
                 <AttendanceTrackerDonut
@@ -112,17 +136,17 @@ export default async function DashboardPage() {
                 />
               </div>
             </div>
-          ) : (
+          ) : data.permissions.hasHiringAccess ? (
             <div className="flex-1">
               <HiringPipelineWidget
                 totalActiveCandidates={data.pipeline.totalActiveCandidates}
                 stages={data.pipeline.stages}
               />
             </div>
-          )}
+          ) : null}
         </div>
 
-        {/* Right Side — HR Schedule Panel (Calendar & Timeline) */}
+        {/* Right Side — Schedule Panel (Calendar & Timeline) */}
         <div className="xl:col-span-4 h-full">
           <HrSchedulePanel
             currentDateStr={data.schedule.currentDateStr}
@@ -133,8 +157,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* Bottom Area: Recruitment Pipeline on Left, HR Action Queue on Right */}
-      {data.permissions.hasHrAccess ? (
+      {/* Bottom Area: Recruitment Pipeline (if HR + Attendance + Hiring) and Action Queue */}
+      {data.permissions.hasAttendanceAccess && data.permissions.hasHiringAccess ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <div className="lg:col-span-4 h-full">
             <HiringPipelineWidget

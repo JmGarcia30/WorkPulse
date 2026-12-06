@@ -41,7 +41,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <TenantTheme branding={brand}>
-      <div className={`wp-workspace wp-tenant-shell ${poppins.variable} ${poppins.className} flex h-screen h-[100dvh] overflow-hidden text-[var(--wp-text)] bg-[#282934]`}>
+      <div
+        className={`wp-workspace wp-tenant-shell ${poppins.variable} ${poppins.className} flex h-screen h-[100dvh] overflow-hidden`}
+        style={{ backgroundColor: 'var(--tenant-primary, #282934)', color: 'var(--tenant-primary-foreground, #ffffff)' }}
+      >
         <a
           href="#workspace-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 wp-button-primary"
@@ -60,8 +63,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
                 fallbackClassName="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg bg-[var(--tenant-primary)] text-xs font-bold text-[var(--tenant-primary-foreground)]"
               />
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold text-white leading-tight">{brand.displayName}</p>
-                <p className="text-[11.5px] font-medium text-[#C7A759] leading-tight mt-0.5">
+                <p className="truncate text-[13px] font-semibold leading-tight" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>{brand.displayName}</p>
+                <p className="text-[11.5px] font-medium leading-tight mt-0.5 opacity-80" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>
                   WorkPulse HR
                 </p>
               </div>
@@ -78,12 +81,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </div>
             )}
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--tenant-tint-strong)] text-xs font-bold text-[var(--tenant-primary)]">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                style={{ backgroundColor: 'var(--tenant-accent)', color: 'var(--tenant-accent-foreground)' }}
+              >
                 {initials}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-white leading-tight">{user.name}</p>
-                <p className="truncate text-[11.5px] font-normal text-[#B4B5C0] leading-tight mt-0.5">
+                <p className="truncate text-[13px] font-medium leading-tight" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>{user.name}</p>
+                <p className="truncate text-[11.5px] font-normal leading-tight mt-0.5 opacity-75" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>
                   {formatStatusLabel(user.role)}
                 </p>
               </div>
@@ -92,7 +98,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
                   type="submit"
                   aria-label="Sign out"
                   title="Sign out"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[#B4B5C0] hover:bg-white/10 hover:text-white transition-colors duration-150"
+                  style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg opacity-80 hover:bg-white/10 hover:opacity-100 transition-colors duration-150"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>

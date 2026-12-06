@@ -45,33 +45,32 @@ export function EmployeeNav({ onNavigate, canReturnToHr = false, services }: { o
             href={resolveTenantHref(href, pathname)}
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
-            className={`group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 ${active
-              ? 'text-[#C7A759]'
-              : 'text-white'
+            className={`group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 text-[var(--tenant-primary-foreground,#ffffff)] ${active
+              ? 'font-semibold opacity-100'
+              : 'opacity-85 hover:opacity-100'
               }`}
           >
             {active ? (
               <span
-                className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-[#C7A759]"
+                className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full"
+                style={{ backgroundColor: 'var(--tenant-accent)' }}
                 aria-hidden="true"
               />
             ) : (
               <span
-                className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-current opacity-0 group-hover:opacity-80 transition-opacity duration-150"
                 aria-hidden="true"
               />
             )}
             <span
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${active
-                ? 'bg-[#383A40]'
-                : 'bg-transparent group-hover:bg-white/[0.06]'
+                ? ''
+                : 'bg-transparent group-hover:bg-white/[0.08]'
                 }`}
+              style={active ? { backgroundColor: 'color-mix(in srgb, var(--tenant-accent) 22%, transparent)' } : undefined}
             >
               <Icon
-                className={`h-[17px] w-[17px] shrink-0 transition-colors duration-150 ${active
-                  ? 'text-[#C7A759]'
-                  : 'text-[#B4B5C0] group-hover:text-white'
-                  }`}
+                className="h-[17px] w-[17px] shrink-0 transition-colors duration-150"
                 aria-hidden="true"
               />
             </span>
@@ -85,9 +84,9 @@ export function EmployeeNav({ onNavigate, canReturnToHr = false, services }: { o
           <Link
             href={resolveTenantHref('/dashboard', pathname)}
             onClick={onNavigate}
-            className="group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium text-white hover:text-[#C7A759]"
+            className="group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium text-[var(--tenant-primary-foreground,#ffffff)] opacity-85 hover:opacity-100"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-transparent group-hover:bg-white/[0.06]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-transparent group-hover:bg-white/[0.08]">
               <ArrowLeft className="h-[17px] w-[17px] text-[#B4B5C0] group-hover:text-white" aria-hidden="true" />
             </span>
             <span>Back to HR Dashboard</span>

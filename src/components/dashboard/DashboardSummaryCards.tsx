@@ -1,11 +1,14 @@
 import Link from 'next/link';
-import { Users, UserCheck, Briefcase, CalendarCheck } from 'lucide-react';
+import { Banknote, Users, UserCheck, Briefcase, CalendarCheck } from 'lucide-react';
 
 interface DashboardSummaryCardsProps {
   totalEmployees: number;
   presentToday: number;
   openPositions: number;
   hasHrAccess: boolean;
+  hasAttendanceAccess?: boolean;
+  hasHiringAccess?: boolean;
+  hasPayrollAccess?: boolean;
   totalCandidates?: number;
   scheduledInterviews?: number;
 }
@@ -15,19 +18,22 @@ export function DashboardSummaryCards({
   presentToday,
   openPositions,
   hasHrAccess,
+  hasAttendanceAccess = hasHrAccess,
+  hasHiringAccess = true,
+  hasPayrollAccess = false,
   totalCandidates = 0,
   scheduledInterviews = 0,
 }: DashboardSummaryCardsProps) {
   const cards = hasHrAccess
     ? [
-      {
+      ...(hasAttendanceAccess ? [{
         title: 'Present Today',
         supportingLabel: 'Employees Checked In',
         value: presentToday,
         icon: UserCheck,
         href: '/dashboard/attendance',
         badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
-      },
+      }] : []),
       {
         title: 'Total Employees',
         supportingLabel: 'Active Staff',
@@ -36,41 +42,63 @@ export function DashboardSummaryCards({
         href: '/dashboard/employees',
         badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
       },
-      {
+      ...(hasHiringAccess ? [{
         title: 'Open Positions',
         supportingLabel: 'Active Job Openings',
         value: openPositions,
         icon: Briefcase,
         href: '/dashboard/hiring/jobs',
         badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
-      },
+      }] : hasPayrollAccess ? [{
+        title: 'Payroll Operations',
+        supportingLabel: 'Compensation & Periods',
+        value: totalEmployees,
+        icon: Banknote,
+        href: '/dashboard/payroll',
+        badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
+      }] : []),
     ]
-    : [
-      {
-        title: 'Open Positions',
-        supportingLabel: 'Active Job Openings',
-        value: openPositions,
-        icon: Briefcase,
-        href: '/dashboard/hiring/jobs',
-        badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
-      },
-      {
-        title: 'Active Candidates',
-        supportingLabel: 'In Pipeline Evaluation',
-        value: totalCandidates,
-        icon: Users,
-        href: '/dashboard/hiring/applicants',
-        badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
-      },
-      {
-        title: 'Scheduled Interviews',
-        supportingLabel: 'Upcoming Candidate Meetings',
-        value: scheduledInterviews,
-        icon: CalendarCheck,
-        href: '/dashboard/hiring/interviews',
-        badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
-      },
-    ];
+    : hasHiringAccess
+      ? [
+        {
+          title: 'Open Positions',
+          supportingLabel: 'Active Job Openings',
+          value: openPositions,
+          icon: Briefcase,
+          href: '/dashboard/hiring/jobs',
+          badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
+        },
+        {
+          title: 'Active Candidates',
+          supportingLabel: 'In Pipeline Evaluation',
+          value: totalCandidates,
+          icon: Users,
+          href: '/dashboard/hiring/applicants',
+          badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
+        },
+        {
+          title: 'Scheduled Interviews',
+          supportingLabel: 'Upcoming Candidate Meetings',
+          value: scheduledInterviews,
+          icon: CalendarCheck,
+          href: '/dashboard/hiring/interviews',
+          badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
+        },
+      ]
+      : hasPayrollAccess
+        ? [
+          {
+            title: 'Payroll Periods',
+            supportingLabel: 'Manage Compensation & Runs',
+            value: 'Open',
+            icon: Banknote,
+            href: '/dashboard/payroll',
+            badgeColor: 'text-[#282934] bg-[rgba(40,41,52,0.08)]',
+          },
+        ]
+        : [];
+
+  if (cards.length === 0) return null;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

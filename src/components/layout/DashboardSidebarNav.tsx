@@ -47,7 +47,7 @@ export function DashboardSidebarNav({
   const hrAccess = role === Role.ORGANIZATION_ADMIN || role === Role.HR_ADMIN;
   const hiringAccess = hrAccess || role === Role.HIRING_MANAGER;
   const payrollAccess = hrAccess || role === Role.FINANCE_OFFICER;
-  const essBackOffice = hrAccess || role === Role.HIRING_MANAGER || role === Role.FINANCE_OFFICER;
+  const essBackOffice = role === Role.HR_ADMIN || role === Role.HIRING_MANAGER || role === Role.FINANCE_OFFICER;
 
   const sections = useMemo<SectionItem[]>(
     () => [
@@ -111,7 +111,6 @@ export function DashboardSidebarNav({
       ...(hrAccess ? [{
         href: '/dashboard/organization', label: 'Settings', icon: Settings, sectionPrefix: '/dashboard/settings', children: [
           { href: '/dashboard/organization', label: 'Organization Settings' },
-          ...(role === Role.ORGANIZATION_ADMIN ? [{ href: '/dashboard/organization/users', label: 'Staff & Roles' }] : []),
           ...(services?.length ? [{ href: '/dashboard/organization/services', label: 'Workspace Services' }] : []),
           { href: '/dashboard/settings/email-integration', label: 'Email Integration' },
           { href: '/dashboard/settings/exit', label: 'Resignation Notice Policy' },
@@ -121,7 +120,7 @@ export function DashboardSidebarNav({
     ].filter(section => workspaceRouteAllowed(services, section.href)).map(section => ({
       ...section, children: section.children?.filter(child => workspaceRouteAllowed(services, child.href)),
     })),
-    [hrAccess, hiringAccess, payrollAccess, role, services]
+    [hrAccess, hiringAccess, payrollAccess, services]
   );
 
   // Manual toggle state overrides. Keys are section.label.
@@ -169,44 +168,35 @@ export function DashboardSidebarNav({
                 onClick={() => toggleSection(section.label, sectionActive)}
                 aria-expanded={isExpanded}
                 aria-controls={subMenuId}
-                className={`group relative flex w-full min-h-10 items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 ${sectionActive
-                    ? 'text-[#C7A759]'
-                    : 'text-white'
-                  }`}
+                className={`group relative flex w-full min-h-10 items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 text-[var(--tenant-primary-foreground,#ffffff)] ${
+                  sectionActive ? 'font-semibold opacity-100' : 'opacity-85 hover:opacity-100'
+                }`}
               >
                 {sectionActive ? (
                   <span
-                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-[#C7A759]"
+                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full"
+                    style={{ backgroundColor: 'var(--tenant-accent)' }}
                     aria-hidden="true"
                   />
                 ) : (
                   <span
-                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-current opacity-0 group-hover:opacity-80 transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
                 <span className="flex min-w-0 items-center gap-3.5">
                   <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${sectionActive
-                        ? 'bg-[#383A40]'
-                        : 'bg-transparent group-hover:bg-white/[0.06]'
-                      }`}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${
+                      sectionActive ? '' : 'bg-transparent group-hover:bg-white/[0.08]'
+                    }`}
+                    style={sectionActive ? { backgroundColor: 'color-mix(in srgb, var(--tenant-accent) 22%, transparent)' } : undefined}
                   >
-                    <Icon
-                      className={`h-[17px] w-[17px] shrink-0 transition-colors duration-150 ${sectionActive
-                          ? 'text-[#C7A759]'
-                          : 'text-[#B4B5C0] group-hover:text-white'
-                        }`}
-                      aria-hidden="true"
-                    />
+                    <Icon className="h-[17px] w-[17px] shrink-0 transition-colors duration-150" aria-hidden="true" />
                   </span>
                   <span className="truncate">{section.label}</span>
                 </span>
                 <ChevronDown
-                  className={`mr-1.5 h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${sectionActive
-                      ? 'text-[#C7A759]'
-                      : 'text-[#B4B5C0] group-hover:text-white'
-                    } ${isExpanded ? 'rotate-180' : ''}`}
+                  className={`mr-1.5 h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
                   aria-hidden="true"
                 />
               </button>
@@ -215,35 +205,29 @@ export function DashboardSidebarNav({
                 href={resolveTenantHref(section.href, pathname)}
                 onClick={onNavigate}
                 aria-current={sectionActive ? 'page' : undefined}
-                className={`group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 ${sectionActive
-                    ? 'text-[#C7A759]'
-                    : 'text-white'
-                  }`}
+                className={`group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium leading-normal transition-colors duration-150 text-[var(--tenant-primary-foreground,#ffffff)] ${
+                  sectionActive ? 'font-semibold opacity-100' : 'opacity-85 hover:opacity-100'
+                }`}
               >
                 {sectionActive ? (
                   <span
-                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-[#C7A759]"
+                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full"
+                    style={{ backgroundColor: 'var(--tenant-accent)' }}
                     aria-hidden="true"
                   />
                 ) : (
                   <span
-                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="pointer-events-none absolute left-1 md:-left-[26px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full md:rounded-r-full bg-current opacity-0 group-hover:opacity-80 transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
                 <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${sectionActive
-                      ? 'bg-[#383A40]'
-                      : 'bg-transparent group-hover:bg-white/[0.06]'
-                    }`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-150 ${
+                    sectionActive ? '' : 'bg-transparent group-hover:bg-white/[0.08]'
+                  }`}
+                  style={sectionActive ? { backgroundColor: 'color-mix(in srgb, var(--tenant-accent) 22%, transparent)' } : undefined}
                 >
-                  <Icon
-                    className={`h-[17px] w-[17px] shrink-0 transition-colors duration-150 ${sectionActive
-                        ? 'text-[#C7A759]'
-                        : 'text-[#B4B5C0] group-hover:text-white'
-                      }`}
-                    aria-hidden="true"
-                  />
+                  <Icon className="h-[17px] w-[17px] shrink-0 transition-colors duration-150" aria-hidden="true" />
                 </span>
                 <span className="truncate">{section.label}</span>
               </Link>
@@ -254,7 +238,7 @@ export function DashboardSidebarNav({
                 id={subMenuId}
                 role="region"
                 aria-label={`${section.label} sub-navigation`}
-                className="ml-5 mt-1 space-y-0.5 border-l border-white/10 pl-2.5"
+                className="ml-5 mt-1 space-y-0.5 border-l border-current/15 pl-2.5"
               >
                 {section.children!.map((child) => {
                   const childActive = isChildRouteActive(
@@ -268,10 +252,10 @@ export function DashboardSidebarNav({
                       href={resolveTenantHref(child.href, pathname)}
                       onClick={onNavigate}
                       aria-current={childActive ? 'page' : undefined}
-                      className={`group relative flex min-h-8 items-center rounded-lg px-3 py-1 text-[12.5px] leading-normal transition-colors duration-150 ${childActive
-                          ? 'bg-[rgba(199,167,89,0.10)] font-medium text-[#C7A759] hover:bg-[rgba(199,167,89,0.14)]'
-                          : 'font-normal text-[#A9AAB5] hover:bg-white/[0.06] hover:text-white'
-                        }`}
+                      style={childActive ? { backgroundColor: 'color-mix(in srgb, var(--tenant-accent) 22%, transparent)' } : undefined}
+                      className={`group relative flex min-h-8 items-center rounded-lg px-3 py-1 text-[12.5px] leading-normal transition-colors duration-150 text-[var(--tenant-primary-foreground,#ffffff)] ${
+                        childActive ? 'font-semibold opacity-100' : 'font-normal opacity-75 hover:bg-white/[0.08] hover:opacity-100'
+                      }`}
                     >
                       <span className="truncate">{child.label}</span>
                     </Link>
@@ -289,10 +273,10 @@ export function DashboardSidebarNav({
           <Link
             href={resolveTenantHref('/dashboard/my-ess', pathname)}
             onClick={onNavigate}
-            className="group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium text-white hover:text-[#C7A759]"
+            className="group relative flex min-h-10 items-center gap-3.5 rounded-lg px-1.5 py-1 text-[13px] font-medium text-[var(--tenant-primary-foreground,#ffffff)] opacity-85 hover:opacity-100"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-transparent group-hover:bg-white/[0.06]">
-              <UserRound className="h-[17px] w-[17px] text-[#B4B5C0] group-hover:text-white" aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-transparent group-hover:bg-white/[0.08]">
+              <UserRound className="h-[17px] w-[17px]" aria-hidden="true" />
             </span>
             <span>My ESS</span>
           </Link>
