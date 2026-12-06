@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { randomBytes } from 'node:crypto';
-import { Prisma, Role, type PrismaClient } from '@prisma/client';
+import { EmployeeAccountStatus, EmployeeStatus, Prisma, Role, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { platformEmail, platformName } from '@/features/platform-admin/credentials';
 import { workspaceActivationOrigin } from '@/features/platform-admin/onboarding';
@@ -160,6 +160,40 @@ export async function inviteOrganizationStaffUser(
   return { userId: created.user.id, warning };
 }
 
+export async function assertAnotherActiveOrganizationAdminExists(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  excludeUserId: string
+) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE "organizationId" = ${organizationId} AND role = 'ORGANIZATION_ADMIN' FOR UPDATE`;
+  const candidates = await tx.user.findMany({
+    where: {
+      organizationId,
+      role: Role.ORGANIZATION_ADMIN,
+      id: { not: excludeUserId },
+      passwordHash: { not: null },
+    },
+    select: {
+      id: true,
+      employeeAccount: {
+        select: {
+          status: true,
+          employee: { select: { employeeStatus: true } },
+        },
+      },
+    },
+  });
+  const activeUsableCount = candidates.filter(
+    candidate =>
+      !candidate.employeeAccount ||
+      (candidate.employeeAccount.status === EmployeeAccountStatus.ACTIVE &&
+        candidate.employeeAccount.employee.employeeStatus === EmployeeStatus.ACTIVE)
+  ).length;
+  if (activeUsableCount === 0) {
+    throw new OrganizationUserError("Cannot remove the organization's last active Organization Administrator.");
+  }
+}
+
 export async function updateOrganizationUserRole(
   db: PrismaClient,
   actor: { organizationId: string; userId: string },
@@ -186,13 +220,7 @@ export async function updateOrganizationUserRole(
       return { changed: false };
     }
     if (target.role === Role.ORGANIZATION_ADMIN && input.role !== Role.ORGANIZATION_ADMIN) {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE "organizationId" = ${actor.organizationId} AND role = 'ORGANIZATION_ADMIN' FOR UPDATE`;
-      const adminCount = await tx.user.count({
-        where: { organizationId: actor.organizationId, role: Role.ORGANIZATION_ADMIN },
-      });
-      if (adminCount <= 1) {
-        throw new OrganizationUserError("Cannot remove the organization's last Organization Administrator.");
-      }
+      await assertAnotherActiveOrganizationAdminExists(tx, actor.organizationId, target.id);
     }
     await tx.user.update({
       where: { id: target.id },

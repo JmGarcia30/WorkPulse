@@ -5,6 +5,7 @@ import { requireBackOfficeContext } from '@/lib/auth/guards';
 import { canManageEmployees } from '@/lib/permissions/rbac';
 import { registerExistingEmployee, changeEmployeeAccessRole, linkExistingEmployeeAccount } from './registration';
 import { EmployeeAccountError } from '@/features/employee-self-service/errors';
+import { OrganizationUserError } from '@/features/organization-users/service';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
@@ -12,7 +13,7 @@ type Result = { error?:string;success?:string;employeeId?:string;warning?:string
 function failure(error:unknown):Result {
   if (error instanceof z.ZodError) return { error:error.issues[0]?.message ?? 'Check the employee details.' };
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return { error:'An employee number, account email or registration already exists. Check the employee directory.' };
-  if (error instanceof EmployeeAccountError) return { error:error.message };
+  if (error instanceof EmployeeAccountError || error instanceof OrganizationUserError) return { error:error.message };
   if (error instanceof Error && error.constructor === Error) return { error:error.message === 'EMPLOYEE_EMAIL_EXISTS' ? 'An employee with this email already exists.' : error.message };
   return { error:'Employee registration could not be completed. No partial employee or account was saved.' };
 }

@@ -10,6 +10,7 @@ import { resolveOfferProbationPolicy } from './probation-policy';
 import { createEmployeeInvitation } from '@/features/employee-self-service/activation';
 import { assertEmployeeAccountManager, provisionEmployeeAccountInTransaction } from '@/features/employee-self-service/provisioning';
 import { deliverEmployeeInvitation } from '@/features/employee-self-service/accounts';
+import { assertAnotherActiveOrganizationAdminExists } from '@/features/organization-users/service';
 
 export async function registerExistingEmployee(db: PrismaClient, actor: { organizationId: string; userId: string }, raw: unknown) {
   const input = employeeRegistrationSchema.parse(raw);
@@ -75,9 +76,7 @@ export async function changeEmployeeAccessRole(db: PrismaClient, actor: { organi
     if (current.status !== 'ACTIVE' || current.employee.employeeStatus !== 'ACTIVE') throw new Error('Activate the linked employee account before changing its role. Pending invitations cannot be promoted.');
     if (current.user.role === input.role) return { changed:false };
     if (current.user.role === 'ORGANIZATION_ADMIN' && input.role !== 'ORGANIZATION_ADMIN') {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE "organizationId"=${actor.organizationId} AND role='ORGANIZATION_ADMIN' FOR UPDATE`;
-      const adminCount = await tx.user.count({ where: { organizationId: actor.organizationId, role: 'ORGANIZATION_ADMIN' } });
-      if (adminCount <= 1) throw new Error("Cannot remove the organization's last Organization Administrator.");
+      await assertAnotherActiveOrganizationAdminExists(tx, actor.organizationId, current.userId);
     }
     await tx.user.update({ where:{ id:current.userId },data:{ role:input.role } });
     // Existing DB triggers revoke sessions on role changes. Keep the explicit
