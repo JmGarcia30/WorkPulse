@@ -45,25 +45,30 @@ export function DashboardSidebarNav({
 }) {
   const pathname = usePathname();
   const hrAccess = role === Role.ORGANIZATION_ADMIN || role === Role.HR_ADMIN;
+  const hiringAccess = hrAccess || role === Role.HIRING_MANAGER;
+  const payrollAccess = hrAccess || role === Role.FINANCE_OFFICER;
+  const essBackOffice = hrAccess || role === Role.HIRING_MANAGER || role === Role.FINANCE_OFFICER;
 
   const sections = useMemo<SectionItem[]>(
     () => [
       { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      {
-        href: '/dashboard/hiring/pipeline',
-        sectionPrefix: '/dashboard/hiring',
-        label: 'Hiring',
-        icon: BriefcaseBusiness,
-        children: [
-          { href: '/dashboard/hiring/pipeline', label: 'Hiring Pipeline' },
-          { href: '/dashboard/hiring/jobs', label: 'Job Openings' },
-          { href: '/dashboard/hiring/applicants', label: 'Applicants' },
-          { href: '/dashboard/hiring/interviews', label: 'Interviews' },
-          { href: '/dashboard/hiring/assessments', label: 'Assessments' },
-          { href: '/dashboard/hiring/offers', label: 'Offers' },
-          { href: '/dashboard/hiring/onboarding', label: 'Onboarding' },
-        ],
-      },
+      ...(hiringAccess
+        ? [{
+          href: '/dashboard/hiring/pipeline',
+          sectionPrefix: '/dashboard/hiring',
+          label: 'Hiring',
+          icon: BriefcaseBusiness,
+          children: [
+            { href: '/dashboard/hiring/pipeline', label: 'Hiring Pipeline' },
+            { href: '/dashboard/hiring/jobs', label: 'Job Openings' },
+            { href: '/dashboard/hiring/applicants', label: 'Applicants' },
+            { href: '/dashboard/hiring/interviews', label: 'Interviews' },
+            { href: '/dashboard/hiring/assessments', label: 'Assessments' },
+            { href: '/dashboard/hiring/offers', label: 'Offers' },
+            { href: '/dashboard/hiring/onboarding', label: 'Onboarding' },
+          ],
+        }]
+        : []),
       ...(hrAccess
         ? [
           {
@@ -97,23 +102,26 @@ export function DashboardSidebarNav({
               { href: '/dashboard/leave/settings', label: 'Leave Settings' },
             ],
           },
-          { href: '/dashboard/payroll', label: 'Payroll', icon: Banknote },
-          { href: '/dashboard/analytics', label: 'Analytics', icon: ChartNoAxesCombined },
+          ...(payrollAccess ? [{ href: '/dashboard/payroll', label: 'Payroll', icon: Banknote }] : []),
+          ...(hrAccess ? [{ href: '/dashboard/analytics', label: 'Analytics', icon: ChartNoAxesCombined }] : []),
         ]
-        : []),
+        : payrollAccess
+          ? [{ href: '/dashboard/payroll', label: 'Payroll', icon: Banknote }]
+          : []),
       ...(hrAccess ? [{
         href: '/dashboard/organization', label: 'Settings', icon: Settings, sectionPrefix: '/dashboard/settings', children: [
           { href: '/dashboard/organization', label: 'Organization Settings' },
+          ...(role === Role.ORGANIZATION_ADMIN ? [{ href: '/dashboard/organization/users', label: 'Staff & Roles' }] : []),
           ...(services?.length ? [{ href: '/dashboard/organization/services', label: 'Workspace Services' }] : []),
           { href: '/dashboard/settings/email-integration', label: 'Email Integration' },
           { href: '/dashboard/settings/exit', label: 'Resignation Notice Policy' },
           { href: '/dashboard/settings/retention', label: 'Data Retention' },
         ]
-      }] : [{ href: '/dashboard/organization', label: 'Organization Settings', icon: Settings }]),
+      }] : []),
     ].filter(section => workspaceRouteAllowed(services, section.href)).map(section => ({
       ...section, children: section.children?.filter(child => workspaceRouteAllowed(services, child.href)),
     })),
-    [hrAccess, services]
+    [hrAccess, hiringAccess, payrollAccess, role, services]
   );
 
   // Manual toggle state overrides. Keys are section.label.
@@ -275,7 +283,7 @@ export function DashboardSidebarNav({
         );
       })}
 
-      {role === Role.HR_ADMIN && workspaceRouteAllowed(services, '/dashboard/my-ess') && (
+      {essBackOffice && workspaceRouteAllowed(services, '/dashboard/my-ess') && (
         <div className="pt-1">
           <div className="wp-sidebar-divider -ml-[2px] mr-3 my-3" aria-hidden="true" />
           <Link

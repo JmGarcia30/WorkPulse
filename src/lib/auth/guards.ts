@@ -5,7 +5,7 @@ import { cache } from 'react';
 import { getSession, type UserSessionPayload } from './session';
 import { requireRequestTenant } from '@/lib/tenant/server';
 
-const BACK_OFFICE_ROLES: Role[] = [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN, Role.HIRING_MANAGER];
+const BACK_OFFICE_ROLES: Role[] = [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN, Role.HIRING_MANAGER, Role.FINANCE_OFFICER];
 
 // React render-pass memoization only. Mutations keep using the uncached guard below.
 export const getBackOfficeReadContext = cache(requireBackOfficeContext);

@@ -132,7 +132,7 @@ export function canViewOwnAttendance(user: UserSessionPayload | null): boolean {
 
 export function canAccessBackOffice(user: UserSessionPayload | null): boolean {
   if (!user) return false;
-  const roles: Role[] = [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN, Role.HIRING_MANAGER];
+  const roles: Role[] = [Role.ORGANIZATION_ADMIN, Role.HR_ADMIN, Role.HIRING_MANAGER, Role.FINANCE_OFFICER];
   return roles.includes(user.role);
 }
 
@@ -149,7 +149,11 @@ export const canWithdrawOwnLeave = canAccessEmployeeSelfService;
 
 export function canManagePayroll(user: UserSessionPayload | null): boolean {
   if (!user) return false;
-  return user.role === Role.ORGANIZATION_ADMIN || user.role === Role.HR_ADMIN;
+  return (
+    user.role === Role.ORGANIZATION_ADMIN ||
+    user.role === Role.HR_ADMIN ||
+    user.role === Role.FINANCE_OFFICER
+  );
 }
 
 export const canViewPayroll = canManagePayroll;

@@ -53,9 +53,9 @@ export async function initializeOrganization(tx: Prisma.TransactionClient, raw: 
   await lock(tx, 'workspace-slug:' + input.slug);
   if (await tx.organization.findFirst({ where: { slug: { equals: input.slug, mode: 'insensitive' } }, select: { id: true } })) fail('DUPLICATE_WORKSPACE', 'This workspace identifier is already registered. Choose another slug.');
   if (await tx.organizationSlugAlias.findUnique({ where: { slug: input.slug }, select: { slug: true } })) fail('DUPLICATE_WORKSPACE', 'This workspace identifier is reserved by a previous workspace URL. Choose another slug.');
-  if (await tx.user.findFirst({ where: { email: { equals: input.administratorEmail, mode: 'insensitive' } }, select: { id: true } })) fail('EMAIL_IN_USE', 'This HR administrator email is already assigned to a workspace. Use a different email; existing accounts cannot be reassigned.');
+  if (await tx.user.findFirst({ where: { email: { equals: input.administratorEmail, mode: 'insensitive' } }, select: { id: true } })) fail('EMAIL_IN_USE', 'This organization administrator email is already assigned to a workspace. Use a different email; existing accounts cannot be reassigned.');
   const org = await tx.organization.create({ data: { name: input.name, slug: input.slug, contactEmail: input.contactEmail, timeZone: input.timeZone, careersEnabled: false } });
-  const user = await tx.user.create({ data: { organizationId: org.id, email: input.administratorEmail, name: platformName.parse(administrator.name), role: 'HR_ADMIN', passwordHash: administrator.passwordHash } });
+  const user = await tx.user.create({ data: { organizationId: org.id, email: input.administratorEmail, name: platformName.parse(administrator.name), role: 'ORGANIZATION_ADMIN', passwordHash: administrator.passwordHash } });
   return { org, user };
 }
 
@@ -88,7 +88,7 @@ export async function createOrganization(db: PrismaClient, actorId: string, raw:
         if (previous.requestHash !== requestHash || previous.createdById !== actorId) fail('IDEMPOTENCY_CONFLICT', 'This request was already used for different organization details. Start a new create form.');
         return { organizationId: previous.organizationId, delivery: null };
       }
-      const { org, user } = await initializeOrganization(tx, input, { name: 'HR Administrator', passwordHash: null });
+      const { org, user } = await initializeOrganization(tx, input, { name: 'Organization Administrator', passwordHash: null });
       const record = await tx.organizationAdministratorInvitation.create({ data: { organizationId: org.id, userId: user.id, email: input.administratorEmail, createdById: actorId, creationKey: input.requestKey, requestHash, tokenHash: invitation.hash, expiresAt: invitation.expiresAt } });
       await tx.platformOrganizationAudit.createMany({ data: [
         { organizationId: org.id, actorAdministratorId: actorId, action: 'ORGANIZATION_CREATED' },

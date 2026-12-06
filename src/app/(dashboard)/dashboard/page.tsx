@@ -41,7 +41,12 @@ export default async function DashboardPage() {
       PAYROLL: '/dashboard/payroll', LEAVE: '/dashboard/leave', ANALYTICS: '/dashboard/analytics',
     };
     const hiringOnly = user.role === Role.HIRING_MANAGER;
-    const available = Object.entries(routes).filter(([service]) => access.enabledServices.includes(service) && (!hiringOnly || service === 'RECRUITMENT'));
+    const financeOnly = user.role === Role.FINANCE_OFFICER;
+    const available = Object.entries(routes).filter(([service]) =>
+      access.enabledServices.includes(service) &&
+      (!hiringOnly || service === 'RECRUITMENT') &&
+      (!financeOnly || service === 'PAYROLL')
+    );
     return <div className="space-y-5">
       <h1 className="text-2xl font-semibold">{access.name}</h1>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

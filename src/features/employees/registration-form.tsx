@@ -19,8 +19,10 @@ export function EmployeeRegistrationForm({ registrationKey, managementRoles, exi
   const managementAccess = managementRoles && selectedRole !== 'EMPLOYEE';
   const roleDescriptions: Record<keyof typeof accessRoleLabels, string> = {
     EMPLOYEE: 'Employee Self-Service only. No access to HR pages.',
-    HR_ADMIN: 'HR Dashboard and personal Employee Self-Service. HR access requires an authorized Organization Administrator to assign this account role.',
-    FINANCE_OFFICER: 'Personal Employee Self-Service only. No Finance or HR workspace is enabled for this role.',
+    ORGANIZATION_ADMIN: 'Full workspace administration, staff role assignment, HR, Payroll, and personal ESS.',
+    HR_ADMIN: 'HR Dashboard, employee operations, and personal Employee Self-Service.',
+    HIRING_MANAGER: 'Hiring pipeline, interviews, assessments, and personal Employee Self-Service.',
+    FINANCE_OFFICER: 'Payroll Dashboard and personal Employee Self-Service.',
     ORGANIZATION_HEAD: 'Personal Employee Self-Service only. No Executive or HR workspace is enabled for this role.',
   };
   function chooseLinkedAccount(accountId: string) {
@@ -75,7 +77,14 @@ export function EmployeeRegistrationForm({ registrationKey, managementRoles, exi
           >
             {Object.entries(accessRoleLabels)
               .filter(([key]) => managementRoles || key === 'EMPLOYEE')
-              .map(([key,label]) => <option key={key} value={key}>{key === 'EMPLOYEE' ? 'Employee — ESS only' : key === 'HR_ADMIN' ? 'HR Administrator — HR Dashboard + ESS' : `${label} — ESS only`}</option>)}
+              .map(([key,label]) => <option key={key} value={key}>{
+                key === 'EMPLOYEE' ? 'Employee — ESS only'
+                : key === 'ORGANIZATION_ADMIN' ? 'Organization Administrator — Full workspace + ESS'
+                : key === 'HR_ADMIN' ? 'HR Administrator — HR Dashboard + ESS'
+                : key === 'HIRING_MANAGER' ? 'Hiring Manager — Hiring + ESS'
+                : key === 'FINANCE_OFFICER' ? 'Finance Officer — Payroll + ESS'
+                : `${label} — ESS only`
+              }</option>)}
           </select>
           {linkedAccount && <input type="hidden" name="role" value={selectedRole}/>}
         </label>
@@ -125,7 +134,7 @@ export function EmployeeRegistrationForm({ registrationKey, managementRoles, exi
 export function EmployeeAccessRoleForm({ employeeId,currentRole,active }: { employeeId:string;currentRole:string;active:boolean }) {
   const [state,action,pending] = useActionState(changeEmployeeAccessRoleAction,{});
   return <form action={action} className="wp-card space-y-4 p-5" aria-busy={pending}>
-    <h3 className="font-semibold">Access role</h3><p className="text-sm">Only Organization Administrators can change roles. Job title and employee records remain unchanged. Finance and Executive workspaces are not enabled.</p>
+    <h3 className="font-semibold">Access role</h3><p className="text-sm">Only Organization Administrators can change roles. Job title and employee records remain unchanged.</p>
     <input type="hidden" name="employeeId" value={employeeId}/>
     <label className="wp-label block">Assigned role<select className="wp-input mt-2" name="role" defaultValue={currentRole} disabled={!active || pending}>{Object.entries(accessRoleLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     <label className="wp-label block">Reason<textarea className="wp-input mt-2" name="reason" required maxLength={1000} disabled={!active || pending}/></label>

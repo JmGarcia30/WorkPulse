@@ -14,7 +14,7 @@ export const employeeRegistrationSchema = z.object({
   employeeStatus: z.enum(['ACTIVE','INACTIVE']), employmentStatus: z.nativeEnum(EmploymentStatus),
   employmentCategory: z.nativeEnum(EmploymentCategory), employmentType: text(100),
   salary: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/,'Enter a valid contract salary.').refine(value => Number(value) > 0,'Contract salary must be positive.'),
-  payFrequency: z.nativeEnum(PayFrequency), role: z.enum(['EMPLOYEE','HR_ADMIN','FINANCE_OFFICER','ORGANIZATION_HEAD']),
+  payFrequency: z.nativeEnum(PayFrequency), role: z.enum(['EMPLOYEE','HR_ADMIN','HIRING_MANAGER','FINANCE_OFFICER','ORGANIZATION_HEAD','ORGANIZATION_ADMIN']),
   existingUserId: z.string().trim().max(200).optional(), sendInvitation: z.boolean(),
   existingAccountLinkConfirmed: z.boolean().default(false), managementRoleConfirmed: z.boolean().default(false),
   probationEndDate: z.string().trim().max(10).optional(), probationStandardsConfirmed: z.boolean(),

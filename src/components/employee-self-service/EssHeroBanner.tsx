@@ -52,8 +52,10 @@ export interface EssHeroBannerProps {
 /**
  * Computes a warm, context-aware greeting based on local time.
  */
-function getTimeBasedGreeting(): { label: string; icon: React.ReactNode } {
-  const hour = new Date().getHours();
+function getGreetingForHour(hour: number | null): { label: string; icon: React.ReactNode } {
+  if (hour === null) {
+    return { label: 'WELCOME BACK', icon: <Sun className="h-3.5 w-3.5 text-amber-500" /> };
+  }
   if (hour >= 5 && hour < 12) {
     return { label: 'GOOD MORNING', icon: <Sun className="h-3.5 w-3.5 text-amber-500" /> };
   }
@@ -62,6 +64,10 @@ function getTimeBasedGreeting(): { label: string; icon: React.ReactNode } {
   }
   return { label: 'GOOD EVENING', icon: <Moon className="h-3.5 w-3.5 text-indigo-400" /> };
 }
+
+const subscribeNoop = () => () => {};
+const getClientHour = () => new Date().getHours();
+const getServerHour = () => null;
 
 /**
  * WorkPulse Employee Self-Service (ESS) Dashboard Hero / Welcome Banner.
@@ -85,7 +91,8 @@ export function EssHeroBanner({
   mascotAlt = 'WorkPulse Assistant',
   className = '',
 }: EssHeroBannerProps) {
-  const dynamicGreeting = getTimeBasedGreeting();
+  const clientHour = React.useSyncExternalStore(subscribeNoop, getClientHour, getServerHour);
+  const dynamicGreeting = getGreetingForHour(clientHour);
   const effectiveGreeting = greetingLabel || dynamicGreeting.label;
   const [currentMascotSrc, setCurrentMascotSrc] = React.useState(mascotSrc);
 

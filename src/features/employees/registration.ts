@@ -65,7 +65,7 @@ export async function registerExistingEmployee(db: PrismaClient, actor: { organi
 }
 
 export async function changeEmployeeAccessRole(db: PrismaClient, actor: { organizationId:string; userId:string }, raw: unknown) {
-  const input = z.object({ employeeId:z.string().min(1).max(200),role:z.enum(['EMPLOYEE','HR_ADMIN','FINANCE_OFFICER','ORGANIZATION_HEAD']),reason:z.string().trim().min(1).max(1000) }).parse(raw);
+  const input = z.object({ employeeId:z.string().min(1).max(200),role:z.enum(['EMPLOYEE','HR_ADMIN','HIRING_MANAGER','FINANCE_OFFICER','ORGANIZATION_HEAD','ORGANIZATION_ADMIN']),reason:z.string().trim().min(1).max(1000) }).parse(raw);
   return db.$transaction(async tx => {
     const account = await tx.employeeAccount.findFirst({ where:{ organizationId:actor.organizationId,employeeId:input.employeeId } });
     if (!account) throw new Error('Employee account not found in this organization.');
@@ -74,6 +74,11 @@ export async function changeEmployeeAccessRole(db: PrismaClient, actor: { organi
     const current = await tx.employeeAccount.findUniqueOrThrow({ where:{ id:account.id },include:{ user:true,employee:true } });
     if (current.status !== 'ACTIVE' || current.employee.employeeStatus !== 'ACTIVE') throw new Error('Activate the linked employee account before changing its role. Pending invitations cannot be promoted.');
     if (current.user.role === input.role) return { changed:false };
+    if (current.user.role === 'ORGANIZATION_ADMIN' && input.role !== 'ORGANIZATION_ADMIN') {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE "organizationId"=${actor.organizationId} AND role='ORGANIZATION_ADMIN' FOR UPDATE`;
+      const adminCount = await tx.user.count({ where: { organizationId: actor.organizationId, role: 'ORGANIZATION_ADMIN' } });
+      if (adminCount <= 1) throw new Error("Cannot remove the organization's last Organization Administrator.");
+    }
     await tx.user.update({ where:{ id:current.userId },data:{ role:input.role } });
     // Existing DB triggers revoke sessions on role changes. Keep the explicit
     // deletion here as a second boundary and require a fresh login afterwards.
