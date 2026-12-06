@@ -1,4 +1,4 @@
-﻿import { Building2, Layers, Palette, Settings2, Users } from 'lucide-react';
+import { Building2, Layers, Palette, Settings2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { hasWorkspaceService, serviceLabels } from '@/lib/tenant/services';
 import { dailyPayBases, payFrequencies, weekdays, type Configuration } from './schema';

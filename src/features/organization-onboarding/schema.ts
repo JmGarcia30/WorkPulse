@@ -18,10 +18,49 @@ export const dailyPayBases = {
   ACTUAL_PRESENT_DAYS: 'Actual days present',
   PRESENT_PLUS_PAID_LEAVE: 'Days present plus approved paid leave',
 };
-export const suggestions: Record<string, { departments: string; positions: string }> = {
-  Education: { departments: 'Academics\nStudent Services\nAdministration', positions: 'Teacher\nDepartment Head\nRegistrar' },
-  'Real estate': { departments: 'Sales\nProperty Operations\nAdministration', positions: 'Sales Associate\nField Coordinator\nProperty Manager' },
+export const suggestions: Record<string, { departments: string[]; positions: string[] }> = {
+  Education: {
+    departments: ['Human Resources', 'Finance', 'Administration', 'Academics', 'Student Services', 'IT'],
+    positions: ['Teacher', 'Department Head', 'Registrar', 'Administrative Staff', 'HR Officer', 'Accountant'],
+  },
+  'Real estate': {
+    departments: ['Sales', 'Property Operations', 'Leasing', 'Administration', 'Finance', 'Human Resources'],
+    positions: ['Sales Associate', 'Property Manager', 'Field Coordinator', 'Leasing Specialist', 'Accountant', 'HR Officer'],
+  },
+  'Professional services': {
+    departments: ['Consulting', 'Client Services', 'Operations', 'Finance', 'Human Resources', 'IT'],
+    positions: ['Consultant', 'Project Manager', 'Account Manager', 'Operations Specialist', 'Accountant', 'HR Officer'],
+  },
+  Retail: {
+    departments: ['Store Operations', 'Sales', 'Inventory & Logistics', 'Customer Service', 'Finance', 'Human Resources'],
+    positions: ['Store Manager', 'Sales Associate', 'Cashier', 'Inventory Clerk', 'HR Officer', 'Accountant'],
+  },
+  Manufacturing: {
+    departments: ['Production', 'Quality Assurance', 'Supply Chain & Logistics', 'Maintenance', 'Finance', 'Human Resources'],
+    positions: ['Production Supervisor', 'Machine Operator', 'QA Inspector', 'Warehouse Coordinator', 'HR Officer', 'Accountant'],
+  },
 };
+export const defaultWorkforceSuggestions = {
+  departments: ['Human Resources', 'Finance', 'Operations', 'Administration', 'Sales', 'IT'],
+  positions: ['Manager', 'HR Officer', 'Accountant', 'Operations Staff', 'Administrative Staff', 'IT Staff'],
+  employmentTypes: ['Full-Time', 'Part-Time', 'Contractual', 'Probationary', 'Project-Based', 'Intern'],
+};
+export const gracePeriodPresets = [0, 5, 10, 15, 30] as const;
+export const commonPaidLeaveTypes = [
+  'Vacation Leave',
+  'Sick Leave',
+  'Service Incentive Leave',
+  'Emergency Leave',
+  'Maternity Leave',
+  'Paternity Leave',
+  'Solo Parent Leave',
+  'Bereavement Leave',
+];
+export const commonUnpaidLeaveTypes = [
+  'Leave Without Pay',
+  'Unpaid Personal Leave',
+  'Extended Unpaid Leave',
+];
 export const timeZones = ['Asia/Manila', 'Asia/Singapore', 'UTC', ...Intl.supportedValuesOf('timeZone').filter(zone => !['Asia/Manila', 'Asia/Singapore'].includes(zone))];
 
 const text = (max: number) => z.string().trim().min(1, 'This field is required.').max(max).regex(/[^\s]/, 'This field is required.');

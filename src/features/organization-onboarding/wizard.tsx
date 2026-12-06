@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import {
   BarChart3,
@@ -19,10 +19,14 @@ import { PayrollCalendarFields } from '@/components/payroll/PayrollCalendarField
 import { readableForeground } from '@/features/organization-branding/schema';
 import { hasWorkspaceService, serviceLabels, workspaceServices, type WorkspaceService } from '@/lib/tenant/services';
 import { saveWorkspaceStep } from './actions';
-import { ItemList } from './item-list';
+import { SelectableOptionList } from './item-list';
 import {
+  commonPaidLeaveTypes,
+  commonUnpaidLeaveTypes,
   dailyPayBases,
+  defaultWorkforceSuggestions,
   defaults,
+  gracePeriodPresets,
   industries,
   recruitmentDocuments,
   stepTitles,
@@ -73,13 +77,24 @@ export function WorkspaceWizard({
   const [logo, setLogo] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const [removeLogo, setRemoveLogo] = useState(false);
-  const [departments, setDepartments] = useState(draft.workforce?.departments.join('\n') ?? '');
-  const [positions, setPositions] = useState(draft.workforce?.positions.join('\n') ?? '');
-  const [employmentTypes, setEmploymentTypes] = useState(
+  const [departments, setDepartments] = useState<string[]>(draft.workforce?.departments ?? []);
+  const [positions, setPositions] = useState<string[]>(draft.workforce?.positions ?? []);
+  const [employmentTypes, setEmploymentTypes] = useState<string[]>(
     draft.workforce?.employmentTypes ?? ['Full-Time', 'Part-Time']
   );
   const [workingDays, setWorkingDays] = useState<number[]>(draft.workforce?.days ?? [1, 2, 3, 4, 5]);
-  const suggestion = draft.profile && suggestions[draft.profile.industry];
+  const initialGrace = draft.policies?.graceMinutes ?? 0;
+  const isPresetGrace = gracePeriodPresets.includes(initialGrace as (typeof gracePeriodPresets)[number]);
+  const [graceMinutes, setGraceMinutes] = useState<number>(initialGrace);
+  const [customGrace, setCustomGrace] = useState<boolean>(!isPresetGrace);
+  const [paidLeave, setPaidLeave] = useState<string[]>(
+    draft.policies !== undefined ? draft.policies.paidLeave : ['Vacation Leave', 'Sick Leave']
+  );
+  const [unpaidLeave, setUnpaidLeave] = useState<string[]>(
+    draft.policies !== undefined ? draft.policies.unpaidLeave : ['Leave Without Pay']
+  );
+  const industrySuggestion =
+    (draft.profile?.industry && suggestions[draft.profile.industry]) || defaultWorkforceSuggestions;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -104,7 +119,7 @@ export function WorkspaceWizard({
     selectedServices.includes('PAYROLL') || selectedServices.includes('LEAVE');
 
   return (
-    <div className="grid lg:grid-cols-[260px_1fr]">
+    <div className="grid lg:grid-cols-[280px_1fr]">
       {/* Left Sidebar Stepper */}
       <aside className="flex flex-col justify-between border-b border-slate-200 bg-[#FAF8F6] p-5 lg:border-b-0 lg:border-r lg:p-6">
         <div>
@@ -114,7 +129,7 @@ export function WorkspaceWizard({
           <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500">
             Set up your organization
           </p>
-          <ol aria-label="Onboarding progress" className="mt-3 grid grid-cols-3 gap-1.5 lg:grid-cols-1 lg:gap-1">
+          <ol aria-label="Onboarding progress" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1 lg:gap-1">
             {stepTitles.map((title, index) => {
               const num = index + 1;
               const isCurrent = step === num;
@@ -144,7 +159,7 @@ export function WorkspaceWizard({
                   >
                     {isDone ? <Check className="h-3 w-3" aria-hidden="true" /> : num}
                   </span>
-                  <span className="truncate">{title}</span>
+                  <span className="leading-snug">{title}</span>
                 </li>
               );
             })}
@@ -470,66 +485,66 @@ export function WorkspaceWizard({
 
           {/* Step 4: Workforce Structure */}
           {step === 4 && (
-            <div className="space-y-5">
-              {suggestion && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#FAF8F6] px-4 py-2.5 text-xs">
-                  <span className="text-slate-600">Need a quick starting point for {draft.profile?.industry}?</span>
-                  <button
-                    type="button"
-                    className="font-semibold text-[#7A0000] hover:underline"
-                    onClick={() => {
-                      setDepartments(current => current || suggestion.departments);
-                      setPositions(current => current || suggestion.positions);
-                    }}
-                  >
-                    Use industry suggestions
-                  </button>
-                </div>
-              )}
+            <div className="space-y-6">
+              <p className="text-sm text-slate-600">
+                Select the options that apply to your organization, or add your own custom entries.
+              </p>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-6">
                 <div>
-                  <ItemList
+                  <SelectableOptionList
                     name="departments"
                     label="Departments"
-                    placeholder="e.g., Human Resources"
-                    values={departments ? departments.split('\n') : []}
+                    description="Choose existing departments or add custom ones."
+                    placeholder="Add a custom department (e.g., Legal)"
+                    suggestions={industrySuggestion.departments}
+                    values={departments}
                     limit={120}
-                    onChange={items => setDepartments(items.join('\n'))}
+                    onChange={setDepartments}
                   />
                   {state.fields?.departments?.[0] && (
-                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">{state.fields.departments[0]}</p>
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-700">{state.fields.departments[0]}</p>
                   )}
                 </div>
 
-                <div>
-                  <ItemList
+                <div className="border-t border-slate-200 pt-5">
+                  <SelectableOptionList
                     name="positions"
                     label="Job positions"
-                    placeholder="e.g., HR Specialist"
-                    values={positions ? positions.split('\n') : []}
+                    description="Select common roles or add organization-specific titles."
+                    placeholder="Add a custom job position (e.g., Guidance Counselor)"
+                    suggestions={industrySuggestion.positions}
+                    values={positions}
                     limit={160}
-                    onChange={items => setPositions(items.join('\n'))}
+                    onChange={setPositions}
                   />
                   {state.fields?.positions?.[0] && (
-                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">{state.fields.positions[0]}</p>
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-700">{state.fields.positions[0]}</p>
                   )}
                 </div>
 
-                <div className="sm:col-span-2">
-                  <ItemList
+                <div className="border-t border-slate-200 pt-5">
+                  <SelectableOptionList
                     name="employmentTypes"
                     label="Employment types"
-                    placeholder="e.g., Full-Time, Part-Time, Contractual"
+                    description="Select the employment classifications used in your organization."
+                    placeholder="Add a custom employment type (e.g., Seasonal)"
+                    suggestions={defaultWorkforceSuggestions.employmentTypes}
                     values={employmentTypes}
                     limit={100}
                     onChange={setEmploymentTypes}
                   />
                   {state.fields?.employmentTypes?.[0] && (
-                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">{state.fields.employmentTypes[0]}</p>
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-700">{state.fields.employmentTypes[0]}</p>
                   )}
                 </div>
               </div>
+
+              {draft.profile?.industry && (
+                <p className="text-xs text-slate-500">
+                  Suggestions adapt to <span className="font-medium text-slate-700">{draft.profile.industry}</span>. You can customize every selection at any time.
+                </p>
+              )}
 
               {has('ATTENDANCE') && (
                 <div className="space-y-4 border-t border-slate-200 pt-5">
@@ -583,53 +598,198 @@ export function WorkspaceWizard({
 
           {/* Step 5: Service Configuration */}
           {step === 5 && (
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-6">
               {!['ATTENDANCE', 'PAYROLL', 'LEAVE', 'RECRUITMENT'].some(service =>
                 draft.services?.includes(service as WorkspaceService)
-              ) && <p className="text-sm text-slate-600 sm:col-span-2">Your selected services need no additional settings.</p>}
+              ) ? (
+                <p className="text-sm text-slate-600">Your selected services need no additional settings.</p>
+              ) : (
+                <p className="text-sm text-slate-600">Set up operational policies for the services your organization selected.</p>
+              )}
 
-              {has('ATTENDANCE') &&
-                field(
-                  'graceMinutes',
-                  'Late arrival grace period (minutes)',
-                  <input type="number" className={inputClass} name="graceMinutes" min={0} max={60} defaultValue={draft.policies?.graceMinutes ?? 0} required />
-                )}
+              {has('ATTENDANCE') && (
+                <section className="space-y-3 border-t border-slate-200 pt-5 first:border-t-0 first:pt-0">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-[#7A0000]" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-slate-950">Attendance policy</h2>
+                  </div>
+
+                  <fieldset className="space-y-2.5">
+                    <legend className="text-sm font-medium text-slate-900">Late arrival grace period</legend>
+                    <p className="text-xs text-slate-500">
+                      How many minutes after the scheduled start time can employees arrive before being marked late?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {gracePeriodPresets.map(preset => {
+                        const active = !customGrace && graceMinutes === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setCustomGrace(false);
+                              setGraceMinutes(preset);
+                            }}
+                            className={
+                              'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ' +
+                              (active
+                                ? 'border-[#7A0000] bg-[#7A0000] text-white'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
+                            }
+                          >
+                            {preset} min
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        aria-pressed={customGrace}
+                        onClick={() => setCustomGrace(true)}
+                        className={
+                          'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ' +
+                          (customGrace
+                            ? 'border-[#7A0000] bg-[#7A0000] text-white'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
+                        }
+                      >
+                        Custom
+                      </button>
+                    </div>
+
+                    {customGrace ? (
+                      <div className="max-w-xs space-y-1">
+                        <input
+                          type="number"
+                          name="graceMinutes"
+                          min={0}
+                          max={60}
+                          value={graceMinutes}
+                          onChange={event => {
+                            const next = Number(event.target.value);
+                            setGraceMinutes(Number.isFinite(next) ? Math.min(60, Math.max(0, Math.trunc(next))) : 0);
+                          }}
+                          className={inputClass}
+                          aria-label="Custom late arrival grace period in minutes"
+                          required
+                        />
+                        <p className="text-xs text-slate-500">Enter 0 to 60 minutes.</p>
+                      </div>
+                    ) : (
+                      <input type="hidden" name="graceMinutes" value={graceMinutes} />
+                    )}
+
+                    {state.fields?.graceMinutes?.[0] && (
+                      <p role="alert" className="text-xs font-medium text-red-700">{state.fields.graceMinutes[0]}</p>
+                    )}
+                  </fieldset>
+                </section>
+              )}
 
               {has('PAYROLL') && (
-                <>
-                  <PayrollCalendarFields
-                    calendar={draft.policies?.payrollCalendar}
-                    basis={draft.policies?.compensationBasis}
-                    className={inputClass}
-                  />
-                  {field(
-                    'dailyPayBasis',
-                    'Daily payroll basis',
-                    <select className={inputClass} name="dailyPayBasis" defaultValue={draft.policies?.dailyPayBasis ?? 'SCHEDULED_PAYABLE_DAYS'}>
-                      {Object.entries(dailyPayBases).map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
-                      ))}
-                    </select>
-                  )}
-                  {field('overtimeRate', 'Overtime rate per hour (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="overtimeRate" defaultValue={draft.policies?.overtimeRate ?? 0} />)}
-                  {field('lateRate', 'Late deduction per minute (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="lateRate" defaultValue={draft.policies?.lateRate ?? 0} />)}
-                  {field('undertimeRate', 'Undertime deduction per minute (PHP)', <input className={inputClass} type="number" step=".01" min={0} name="undertimeRate" defaultValue={draft.policies?.undertimeRate ?? 0} />)}
-                  <label className="inline-flex items-center gap-2 text-sm text-slate-800 sm:col-span-2">
-                    <input type="checkbox" name="deductAbsences" defaultChecked={draft.policies?.deductAbsences} className="h-4 w-4 accent-[#7A0000]" />
-                    Deduct a day of basic pay for each absence
-                  </label>
-                </>
+                <section className="space-y-4 border-t border-slate-200 pt-5">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-[#7A0000]" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-slate-950">Payroll configuration</h2>
+                  </div>
+
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <PayrollCalendarFields
+                      calendar={draft.policies?.payrollCalendar}
+                      basis={draft.policies?.compensationBasis}
+                      className={inputClass}
+                    />
+                    {field(
+                      'dailyPayBasis',
+                      'Daily payroll basis',
+                      <select className={inputClass} name="dailyPayBasis" defaultValue={draft.policies?.dailyPayBasis ?? 'SCHEDULED_PAYABLE_DAYS'}>
+                        {Object.entries(dailyPayBases).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                    )}
+                    {field(
+                      'overtimeRate',
+                      'Overtime rate per hour (PHP)',
+                      <input className={inputClass} type="number" step=".01" min={0} name="overtimeRate" placeholder="e.g., 150.00" defaultValue={draft.policies?.overtimeRate ?? 0} />
+                    )}
+                    {field(
+                      'lateRate',
+                      'Late deduction per minute (PHP)',
+                      <input className={inputClass} type="number" step=".01" min={0} name="lateRate" placeholder="e.g., 5.00" defaultValue={draft.policies?.lateRate ?? 0} />
+                    )}
+                    {field(
+                      'undertimeRate',
+                      'Undertime deduction per minute (PHP)',
+                      <input className={inputClass} type="number" step=".01" min={0} name="undertimeRate" placeholder="e.g., 5.00" defaultValue={draft.policies?.undertimeRate ?? 0} />
+                    )}
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-800 sm:col-span-2">
+                      <input type="checkbox" name="deductAbsences" defaultChecked={draft.policies?.deductAbsences} className="h-4 w-4 accent-[#7A0000]" />
+                      Deduct a day of basic pay for each unexcused absence
+                    </label>
+                  </div>
+                </section>
               )}
 
               {has('LEAVE') && (
-                <>
-                  {field('paidLeave', 'Paid leave types (one per line)', <textarea className={inputClass} name="paidLeave" rows={3} defaultValue={draft.policies?.paidLeave.join('\n')} />)}
-                  {field('unpaidLeave', 'Unpaid leave types (one per line)', <textarea className={inputClass} name="unpaidLeave" rows={3} defaultValue={draft.policies?.unpaidLeave.join('\n')} />)}
-                </>
+                <section className="space-y-5 border-t border-slate-200 pt-5">
+                  <div className="flex items-center gap-2">
+                    <CalendarCheck className="h-4 w-4 text-[#7A0000]" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-slate-950">Leave management</h2>
+                  </div>
+
+                  <div>
+                    <SelectableOptionList
+                      name="paidLeave"
+                      label="Paid leave types"
+                      description="Select applicable paid leave benefits or add custom paid leave types."
+                      placeholder="Add custom paid leave (e.g., Study Leave)"
+                      suggestions={commonPaidLeaveTypes}
+                      values={paidLeave}
+                      limit={100}
+                      onChange={setPaidLeave}
+                      variant="checklist"
+                      blockedValues={unpaidLeave}
+                    />
+                    {state.fields?.paidLeave?.[0] && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-red-700">{state.fields.paidLeave[0]}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <SelectableOptionList
+                      name="unpaidLeave"
+                      label="Unpaid leave types"
+                      description="Select unpaid leave categories or add custom unpaid leave types."
+                      placeholder="Add custom unpaid leave (e.g., Sabbatical Leave)"
+                      suggestions={commonUnpaidLeaveTypes}
+                      values={unpaidLeave}
+                      limit={100}
+                      onChange={setUnpaidLeave}
+                      variant="checklist"
+                      blockedValues={paidLeave}
+                    />
+                    {state.fields?.unpaidLeave?.[0] && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-red-700">{state.fields.unpaidLeave[0]}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-[#FAF8F6] px-3.5 py-2.5 text-xs text-slate-600">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#7A0000]" aria-hidden="true" />
+                    <span>Statutory leave benefits and eligibility remain governed by applicable labor laws and organizational policies.</span>
+                  </div>
+                </section>
               )}
 
               {has('RECRUITMENT') && (
-                <div className="space-y-3 border-t border-slate-200 pt-4 sm:col-span-2">
+                <section className="space-y-3 border-t border-slate-200 pt-5">
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-[#7A0000]" aria-hidden="true" />
+                    <h2 className="text-sm font-semibold text-slate-950">Recruitment settings</h2>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Configure your public careers portal and default applicant document requirements.
+                  </p>
                   <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-900">
                     <input name="careersEnabled" type="checkbox" defaultChecked={draft.policies?.careersEnabled ?? false} className="h-4 w-4 accent-[#7A0000]" />
                     Enable the public career portal
@@ -651,7 +811,7 @@ export function WorkspaceWizard({
                       ))}
                     </div>
                   </fieldset>
-                </div>
+                </section>
               )}
             </div>
           )}
