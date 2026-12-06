@@ -625,8 +625,38 @@ model OrganizationEmailIntegration {
   lastSentAt DateTime?
   testedAt DateTime?
   recruitmentGmailActive Boolean @default(false)
+  senderDisplayName String?
+  replyToEmail String?
+  replyToVerifiedAt DateTime?
+  pendingReplyToEmail String?
+  pendingReplyToCodeHash String?
+  pendingReplyToExpiresAt DateTime?
+  pendingReplyToAttempts Int @default(0)
+  hourlySendCount Int @default(0)
+  hourlySendResetAt DateTime?
+  dailySendCount Int @default(0)
+  dailySendResetAt DateTime?
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+model OrganizationEmailAudit {
+  id String @id @default(cuid())
+  organizationId String?
+  actorId String?
+  category String
+  channel String
+  recipientHash String
+  recipientDomain String
+  dedupeKey String?
+  status String
+  errorCode String?
+  createdAt DateTime @default(now())
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, dedupeKey, createdAt])
+  @@index([category, createdAt])
 }
 
 model OrganizationEmailOAuthAttempt {
@@ -833,6 +863,7 @@ model Organization {
   companyRegistration     CompanyRegistration?
   emailIntegration        OrganizationEmailIntegration?
   emailOAuthAttempts      OrganizationEmailOAuthAttempt[]
+  emailAudits             OrganizationEmailAudit[]
   platformAudits          PlatformOrganizationAudit[]
   slugAliases             OrganizationSlugAlias[]
   subscription            OrganizationSubscription?

@@ -1,15 +1,12 @@
 'use client';
 
 import {
-  BarChart3,
   Briefcase,
   CalendarCheck,
   Check,
   Clock,
   Info,
   Upload,
-  UserCheck,
-  Users,
   Wallet,
 } from 'lucide-react';
 import Image from 'next/image';
@@ -17,6 +14,7 @@ import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useState } from 'react';
 import { PayrollCalendarFields } from '@/components/payroll/PayrollCalendarFields';
 import { readableForeground } from '@/features/organization-branding/schema';
+import { serviceMeta } from '@/lib/tenant/service-meta';
 import { hasWorkspaceService, serviceLabels, workspaceServices, type WorkspaceService } from '@/lib/tenant/services';
 import { saveWorkspaceStep } from './actions';
 import { SelectableOptionList } from './item-list';
@@ -40,16 +38,6 @@ import { ApplicationSummary } from './summary';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 placeholder:text-slate-400 focus:border-[#7A0000] focus:outline-none';
-
-const serviceMeta: Record<WorkspaceService, { desc: string; Icon: typeof Users }> = {
-  HR: { desc: 'Employee records, departments, and organization management.', Icon: Users },
-  RECRUITMENT: { desc: 'Job postings, applications, and AI-assisted resume parsing.', Icon: Briefcase },
-  ATTENDANCE: { desc: 'Timekeeping, work schedules, and attendance monitoring.', Icon: Clock },
-  PAYROLL: { desc: 'Salary computation, deductions, and payslips.', Icon: Wallet },
-  LEAVE: { desc: 'Leave requests, balances, and policies.', Icon: CalendarCheck },
-  ESS: { desc: 'Self-service portal for attendance, leave, and payslips.', Icon: UserCheck },
-  ANALYTICS: { desc: 'Workforce reports and decision support.', Icon: BarChart3 },
-};
 
 export function WorkspaceWizard({
   step,

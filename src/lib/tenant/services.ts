@@ -23,7 +23,8 @@ export function hasWorkspaceService(services: readonly string[] | undefined, ser
 }
 
 const routes: [RegExp, WorkspaceService][] = [
-  [/^\/(dashboard\/hiring|dashboard\/settings\/email-integration|careers|api\/(resumes|onboarding-documents|email-integration))(\/|$)/, 'RECRUITMENT'],
+  [/^\/(dashboard\/hiring|careers|api\/(resumes|onboarding-documents))(\/|$)/, 'RECRUITMENT'],
+  [/^\/(dashboard\/settings\/email-integration|api\/email-integration)(\/|$)/, 'HR'],
   [/^\/(dashboard\/attendance|employee\/attendance|attendance-kiosk|api\/(attendance|reports\/attendance))(\/|$)/, 'ATTENDANCE'],
   [/^\/(dashboard\/payroll|employee\/payroll)(\/|$)/, 'PAYROLL'],
   [/^\/(dashboard\/leave|employee\/leave|api\/leave-documents)(\/|$)/, 'LEAVE'],

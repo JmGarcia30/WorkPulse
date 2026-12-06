@@ -8,16 +8,27 @@ import { requirePlatformAdministrator } from '@/features/platform-admin/session'
 import { readPayrollDefaults } from '@/features/payroll/calendar-rules';
 import { serviceSelection } from './schema';
 
-export async function requestServiceAccess(form: FormData) {
+export async function requestServiceAccess(
+  form: FormData
+): Promise<{ ok: boolean; error?: string; requestedServices?: string[] }> {
   const session = await requireBackOfficeContext();
-  if (!['ORGANIZATION_ADMIN', 'HR_ADMIN'].includes(session.role)) throw new Error('FORBIDDEN');
-  const selected = serviceSelection.parse(form.getAll('services'));
+  if (!['ORGANIZATION_ADMIN', 'HR_ADMIN'].includes(session.role)) {
+    return { ok: false, error: 'You are not authorized to request workspace service changes.' };
+  }
+  const parsed = serviceSelection.safeParse(form.getAll('services'));
+  if (!parsed.success) {
+    return { ok: false, error: 'Select valid workspace services.' };
+  }
+  const selected = parsed.data;
   const result = await prisma.organization.updateMany({
     where: { id: session.organizationId, enabledServices: { isEmpty: false } },
     data: { requestedServices: selected },
   });
-  if (!result.count) throw new Error('This workspace uses its existing service agreement.');
+  if (!result.count) {
+    return { ok: false, error: 'This workspace uses its existing service agreement.' };
+  }
   revalidatePath('/dashboard/organization/services');
+  return { ok: true, requestedServices: selected };
 }
 
 export async function reviewServiceAccess(form: FormData) {

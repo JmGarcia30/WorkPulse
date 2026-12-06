@@ -4,8 +4,8 @@ import { prisma } from '@/lib/db/prisma';
 import { platformEmail } from '@/features/platform-admin/credentials';
 import { organizationEmailBranding } from '@/features/email-integration/test-email-template';
 import { renderHrEmail, type HrEmailDetails, type HrEmailType } from '@/features/email-integration/hr-templates';
-import { sendOrganizationEmail, sendSagaRecruitmentEmail, type CompanyEmail } from '@/features/email-integration/service';
-import { emailMessage } from '@/features/email-integration/messages';
+import { sendSagaRecruitmentEmail, type CompanyEmail } from '@/features/email-integration/service';
+import { sendWorkPulseManagedEmail } from './managed-delivery';
 
 export type HrNotificationInput = HrEmailDetails & { organizationId: string; to: string };
 type LegacySender = (message: CompanyEmail) => Promise<{ success: boolean; mode: 'smtp' | 'preview_log'; id: string }>;
@@ -26,6 +26,8 @@ export async function sendRenderedHrEmail(organizationId: string, message: Compa
   if (!validated.success) return { success: false, mode: 'not_sent' as const, id: '', code: 'INVALID_MESSAGE' };
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { slug: true } });
   if (isSagaOrganizationSlug(org.slug)) return sendSagaRecruitmentEmail(prisma, organizationId, message, () => legacySender(message));
-  const result = await sendOrganizationEmail(prisma, organizationId, message);
-  return { success: result.success, mode: 'gmail_api' as const, id: '', code: result.code, ...(result.success ? {} : { warning: emailMessage(result.code) }) };
+  return sendWorkPulseManagedEmail(organizationId, message, {
+    category: 'HR_WORKFLOW',
+    dedupeKey: `hr:${validated.data.toLowerCase()}:${message.subject}`,
+  });
 }

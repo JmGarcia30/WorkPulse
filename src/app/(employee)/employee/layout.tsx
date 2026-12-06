@@ -40,7 +40,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
     <TenantTheme branding={brand}>
       <div
         className={`wp-workspace wp-tenant-shell wp-ess-portal ${poppins.variable} ${poppins.className} flex h-screen h-[100dvh] overflow-hidden`}
-        style={{ backgroundColor: 'var(--tenant-primary, #282934)', color: 'var(--tenant-primary-foreground, #ffffff)' }}
+        style={{ backgroundColor: 'var(--tenant-primary, #282934)' }}
       >
         <a
           href="#employee-workspace-content"
@@ -50,7 +50,10 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
         </a>
 
         {/* Desktop Sidebar outside the container */}
-        <aside className="wp-tenant-sidebar sticky top-0 z-30 hidden h-full w-60 shrink-0 flex-col bg-transparent md:flex selection:bg-[#ECECEA] selection:text-[#282934]">
+        <aside
+          className="wp-tenant-sidebar sticky top-0 z-30 hidden h-full w-60 shrink-0 flex-col bg-transparent md:flex selection:bg-[#ECECEA] selection:text-[#282934]"
+          style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}
+        >
           <div className="pl-[26px] pr-3 pt-5 pb-1">
             <div className="flex items-center gap-2.5">
               <TenantLogo

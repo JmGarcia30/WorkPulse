@@ -74,6 +74,7 @@ export async function deliverEmployeeInvitation(input: {
     const baseUrl = workspaceActivationOrigin(organization.slug).replace(/\/$/, '');
     const activationUrl = `${baseUrl}/activate/employee#token=${encodeURIComponent(input.token)}`;
     delivery = await sendEmployeeActivationEmail({
+    organizationId: input.organizationId,
     to: input.email,
     employeeName: input.employeeName,
     organizationName: input.organizationName,

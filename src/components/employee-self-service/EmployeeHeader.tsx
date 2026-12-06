@@ -109,16 +109,20 @@ export function EmployeeHeader({
 
       {mobileOpen ? (
         <DialogFrame label="WorkPulse Employee Navigation" onClose={() => setMobileOpen(false)} className="wp-mobile-nav">
-          <div className="flex min-h-full flex-col bg-[#282934] text-white selection:bg-[#ECECEA] selection:text-[#282934]">
+          <div
+            className="flex min-h-full flex-col selection:bg-[#ECECEA] selection:text-[#282934]"
+            style={{ backgroundColor: 'var(--tenant-primary, #282934)', color: 'var(--tenant-primary-foreground, #ffffff)' }}
+          >
             <div className="flex min-h-16 items-center justify-between gap-3 border-b border-white/10 px-4">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">{orgName}</p>
-                <p className="text-xs font-semibold text-[#C7A759]">WorkPulse ESS</p>
+                <p className="truncate text-sm font-bold" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>{orgName}</p>
+                <p className="text-xs font-semibold opacity-80" style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}>WorkPulse ESS</p>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/20 text-[#B4B5C0] hover:text-white hover:bg-white/10"
+                style={{ color: 'var(--tenant-primary-foreground, #ffffff)' }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/20 opacity-80 hover:opacity-100 hover:bg-white/10"
                 aria-label="Close navigation"
               >
                 <X className="h-5 w-5" />

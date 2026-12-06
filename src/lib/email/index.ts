@@ -1,4 +1,7 @@
 import { isSagaOrganizationSlug } from '@/lib/tenant/saga';
+import { prisma } from '@/lib/db/prisma';
+import { organizationEmailBranding, renderBrandedEmail } from '@/features/email-integration/test-email-template';
+import { sendWorkPulseManagedEmail } from './managed-delivery';
 import nodemailer from 'nodemailer';
 import { publicOrigin } from '@/lib/tenant/host';
 import { recruitmentOrganization, sendCompanyRecruitmentEmail, sendCompanyApplicantAccessEmail, sendSagaRecruitment } from './recruitment';
@@ -235,9 +238,24 @@ export function sendCompanyRegistrationVerificationEmail(input: { to: string; or
   });
 }
 
-export function sendOrganizationAdministratorActivationEmail(input: { to: string; organizationName: string; activationUrl: string; expiresAt: Date }) {
+export async function sendOrganizationAdministratorActivationEmail(input: { organizationId?: string; to: string; organizationName: string; activationUrl: string; expiresAt: Date }) {
   const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
-  return sendEmail({
+  if (input.organizationId) {
+    const branding = await organizationEmailBranding(prisma, input.organizationId);
+    const rendered = renderBrandedEmail(branding, {
+      subject: `Activate your WorkPulse administrator account — ${branding.name}`,
+      greeting: 'Hello,',
+      paragraphs: [
+        `You were invited to administer ${branding.name} on WorkPulse. Set your password using the single-use activation link below.`,
+        `This link expires on ${input.expiresAt.toISOString()}. If this invitation was unexpected, you can safely ignore this email.`,
+      ],
+      action: { label: 'Activate administrator account', url: input.activationUrl },
+    });
+    return sendWorkPulseManagedEmail(input.organizationId, { ...rendered, to: input.to }, {
+      category: 'ORG_ACTIVATION',
+    });
+  }
+  return sendPlatformEmail({
     to: input.to, subject: `Activate your WorkPulse HR administrator account — ${input.organizationName}`,
     sensitive: true, senderName: 'WorkPulse', requireConfiguredSender: true,
     text: `You were invited to administer ${input.organizationName} on WorkPulse. Set your own password using this single-use link: ${input.activationUrl}\nExpires: ${input.expiresAt.toISOString()}. If this invitation was unexpected, ignore it.`,
@@ -245,7 +263,8 @@ export function sendOrganizationAdministratorActivationEmail(input: { to: string
   });
 }
 
-export function sendEmployeeActivationEmail(input: {
+export async function sendEmployeeActivationEmail(input: {
+  organizationId?: string;
   to: string;
   employeeName: string;
   organizationName: string;
@@ -255,13 +274,32 @@ export function sendEmployeeActivationEmail(input: {
   const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
   const subject = `Activate your WorkPulse account — ${input.organizationName}`;
   const expiry = input.expiresAt.toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
-  return sendEmail({
+  if (input.organizationId) {
+    const branding = await organizationEmailBranding(prisma, input.organizationId);
+    const rendered = renderBrandedEmail(branding, {
+      subject: `Activate your WorkPulse account — ${branding.name}`,
+      greeting: `Hello ${input.employeeName},`,
+      paragraphs: [
+        `Your ${branding.name} workspace account on WorkPulse is ready. Activate your account using the secure one-time link below.`,
+        `This link expires on ${expiry}.`,
+      ],
+      hrDepartment: true,
+      signature: true,
+      action: { label: 'Activate WorkPulse account', url: input.activationUrl },
+    });
+    return sendWorkPulseManagedEmail(input.organizationId, { ...rendered, to: input.to }, {
+      category: 'EMPLOYEE_ACTIVATION',
+    });
+  }
+  const result = await sendPlatformEmail({
     to: input.to,
     subject,
     sensitive: true,
+    senderName: `${input.organizationName} via WorkPulse`,
     text: `Hello ${input.employeeName}, activate your WorkPulse account using this one-time link: ${input.activationUrl}\nThis link expires on ${expiry}.`,
     html: `<p>Hello ${escapeHtml(input.employeeName)},</p><p>Activate your WorkPulse account using the secure one-time link below.</p><p><a href="${escapeHtml(input.activationUrl)}">Activate WorkPulse account</a></p><p>This link expires on ${escapeHtml(expiry)}.</p>`,
   });
+  return { success: result.success, mode: result.success ? 'workpulse_managed' : 'not_sent', id: '' };
 }
 
 // ==========================================

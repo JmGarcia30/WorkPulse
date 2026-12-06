@@ -63,7 +63,7 @@ export async function initializeOrganization(tx: Prisma.TransactionClient, raw: 
 async function deliver(db: PrismaClient, input: { id: string; organizationId: string; actorId: string; version: number; email: string; organizationName: string; slug: string; token: string; expiresAt: Date }, sender: InvitationSender) {
   let sent = false;
   try {
-    sent = (await sender({ to: input.email, organizationName: input.organizationName, activationUrl: `${workspaceActivationOrigin(input.slug)}/activate/organization-admin#token=${encodeURIComponent(input.token)}`, expiresAt: input.expiresAt })).success;
+    sent = (await sender({ organizationId: input.organizationId, to: input.email, organizationName: input.organizationName, activationUrl: `${workspaceActivationOrigin(input.slug)}/activate/organization-admin#token=${encodeURIComponent(input.token)}`, expiresAt: input.expiresAt })).success;
   } catch { /* Delivery failures are persisted without retaining the secret or provider error. */ }
   await db.$transaction(async tx => {
     const updated = await tx.organizationAdministratorInvitation.updateMany({ where: { id: input.id, version: input.version, tokenHash: hashActivationToken(input.token), status: 'PENDING', deliveryStatus: 'PENDING' }, data: { deliveryStatus: sent ? 'SENT' : 'FAILED' } });

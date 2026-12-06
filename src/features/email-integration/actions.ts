@@ -6,6 +6,13 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { requireEmailAdministrator } from './authorization';
 import { beginConnection, bridgeConnection, authorizeConnection, disconnectConnection, testConnection, setSagaRecruitmentSender } from './service';
+import {
+  clearReplyToEmail,
+  requestReplyToVerification,
+  sendManagedTestEmail,
+  updateSenderDisplayName,
+  verifyReplyToCode,
+} from './managed-settings';
 import { EmailIntegrationError } from './google';
 import { emailMessage } from './messages';
 import { requestAuthority, publicOrigin } from '@/lib/tenant/host';
@@ -62,5 +69,54 @@ export async function sagaRecruitmentSenderAction(_state: EmailFormState, form: 
     await setSagaRecruitmentSender(prisma, actor, sender === 'GMAIL');
     revalidatePath(settings);
     return { success: sender === 'GMAIL' ? 'SAGA recruitment now uses its tested Gmail connection. Platform emails are unchanged.' : 'SAGA recruitment now uses its existing legacy sender. The Gmail connection remains available.' };
+  } catch (error) { return failure(error); }
+}
+
+export async function updateSenderDisplayNameAction(_state: EmailFormState, form: FormData): Promise<EmailFormState> {
+  try {
+    const actor = await requireEmailAdministrator();
+    const res = await updateSenderDisplayName(prisma, actor, form.get('senderDisplayName'));
+    if (!res.ok) return { error: res.error };
+    revalidatePath(settings);
+    return { success: 'Sender display name updated.' };
+  } catch (error) { return failure(error); }
+}
+
+export async function requestReplyToVerificationAction(_state: EmailFormState, form: FormData): Promise<EmailFormState> {
+  try {
+    const actor = await requireEmailAdministrator();
+    const res = await requestReplyToVerification(prisma, actor, form.get('replyToEmail'));
+    revalidatePath(settings);
+    if (!res.ok) return { error: res.error };
+    return { success: `Verification code sent to ${res.pendingEmail}. Enter the 6-digit code below to activate this reply-to address.` };
+  } catch (error) { return failure(error); }
+}
+
+export async function verifyReplyToCodeAction(_state: EmailFormState, form: FormData): Promise<EmailFormState> {
+  try {
+    const actor = await requireEmailAdministrator();
+    const res = await verifyReplyToCode(prisma, actor, form.get('code'));
+    revalidatePath(settings);
+    if (!res.ok) return { error: res.error };
+    return { success: `Reply-to address ${res.replyToEmail} is now verified and active.` };
+  } catch (error) { return failure(error); }
+}
+
+export async function clearReplyToEmailAction(): Promise<EmailFormState> {
+  try {
+    const actor = await requireEmailAdministrator();
+    await clearReplyToEmail(prisma, actor);
+    revalidatePath(settings);
+    return { success: 'Organization reply-to address removed.' };
+  } catch (error) { return failure(error); }
+}
+
+export async function sendManagedTestEmailAction(_state: EmailFormState, form: FormData): Promise<EmailFormState> {
+  try {
+    const actor = await requireEmailAdministrator();
+    const res = await sendManagedTestEmail(prisma, actor, form.get('recipient'));
+    revalidatePath(settings);
+    if (!res.success) return { error: res.warning || emailMessage(res.code) };
+    return { success: `Test email sent to ${res.recipient}. Check that inbox to confirm delivery and branding.` };
   } catch (error) { return failure(error); }
 }
