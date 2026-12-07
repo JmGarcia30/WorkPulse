@@ -123,8 +123,7 @@ function matchExperienceRequirement(
 ): MatchDetail {
   const combined = [req.name, req.description || ''].join(' ');
   const yearsMatch = combined.match(/(\d+(?:\.\d+)?)\s*\+?\s*years?/i);
-  const rolePhrase = normalize(req.name)
-    .replace(/\b\d+(?:\s+\d+)?\s+years?\b/g, '')
+  const rolePhrase = normalize(req.name.replace(/\b\d+(?:\.\d+)?\s*\+?\s*years?\b/gi, ''))
     .replace(/\b(?:at least|minimum|of|in|as|a|an|relevant|prior|professional|work|experience|required|preferred)\b/g, ' ')
     .replace(/\s+/g, ' ').trim();
   // Generic years of experience must be evidenced in the target role, not an unrelated profession.
@@ -221,7 +220,7 @@ function matchOtherRequirement(
 
 /**
  * Score a parsed resume against a list of job requirements.
- * Returns a 0-100 match score and per-requirement details.
+ * Returns a 0-100 evidence match score, or null if no criteria exist.
  */
 export function scoreCandidateMatch(
   parsed: ParsedResumeData,
@@ -273,5 +272,6 @@ export function scoreCandidateMatch(
       ? Math.round((matchedWeight / totalWeight) * 100)
       : 0;
 
-  return { matchScore: Math.min(100, Math.max(0, matchScore)), matchDetails };
+  const maximum = matchDetails.every(detail => detail.matched && detail.confidence === 'high') ? 100 : 99;
+  return { matchScore: Math.min(maximum, Math.max(0, matchScore)), matchDetails };
 }
