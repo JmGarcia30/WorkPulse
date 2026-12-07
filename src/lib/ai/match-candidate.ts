@@ -17,6 +17,7 @@ export interface MatchDetail {
   matched: boolean;
   confidence: 'high' | 'medium' | 'low';
   evidence: string;
+  evidenceVersion?: 2;
 }
 
 export interface MatchResult {
@@ -273,5 +274,5 @@ export function scoreCandidateMatch(
       : 0;
 
   const maximum = matchDetails.every(detail => detail.matched && detail.confidence === 'high') ? 100 : 99;
-  return { matchScore: Math.min(maximum, Math.max(0, matchScore)), matchDetails };
+  return { matchScore: Math.min(maximum, Math.max(0, matchScore)), matchDetails: matchDetails.map(detail => ({ ...detail, evidenceVersion: 2 as const })) };
 }
