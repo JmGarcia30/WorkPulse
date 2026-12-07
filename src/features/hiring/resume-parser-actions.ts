@@ -7,9 +7,9 @@ import { getDocumentStaffContext } from './document-access';
 import { canManageJobs } from '@/lib/permissions/rbac';
 import { localStorageProvider } from '@/lib/storage';
 import { extractResumeText, type ExtractionResult } from '@/lib/ai/extract-text';
-import { parseResumeWithAI, ResumeParserError } from '@/lib/ai/parse-resume';
-import { scoreCandidateMatch } from '@/lib/ai/match-candidate';
-import type { RequirementType } from '@prisma/client';
+import { parseResumeWithAI, ResumeParserError, type ParsedResumeData } from '@/lib/ai/parse-resume';
+import { scoreCandidateMatch, type MatchDetail, type JobRequirementInput } from '@/lib/ai/match-candidate';
+import { resolveJobMatchRequirements } from '@/lib/ai/job-match-requirements';
 
 /**
  * Parse a resume document using AI and store structured results.
@@ -20,7 +20,7 @@ import type { RequirementType } from '@prisma/client';
 export async function parseResumeAction(
   documentId: string
 ): Promise<
-  | { success: true; matchScore: number | null; skillsCount: number }
+  | { success: true; matchScore: number | null; skillsCount: number; analysis: ParsedResumeData & { matchScore: number | null; matchDetails: MatchDetail[]; parsedAt: string; parseError: null }; requirements: JobRequirementInput[] }
   | { error: string }
 > {
   const user = await getDocumentStaffContext();
@@ -153,21 +153,15 @@ export async function parseResumeAction(
   }
 
   // 5. Score against job requirements
-  const requirements = document.application.job.structuredReqs.map(
-    (req) => ({
-      id: req.id,
-      name: req.name,
-      type: req.type as RequirementType,
-      description: req.description,
-      isRequired: req.isRequired,
-    })
-  );
+  const requirements = resolveJobMatchRequirements(document.application.job);
 
   const matchResult = scoreCandidateMatch(parsedData, requirements, document.application.job.title);
 
   // 6. Upsert parsed resume record
+  const parsedAt = new Date();
   const upsertData = {
     documentId,
+    parsedAt,
     rawText,
     summary: parsedData.summary,
     skills: JSON.parse(JSON.stringify(parsedData.skills)) as unknown as
@@ -204,6 +198,8 @@ export async function parseResumeAction(
     success: true,
     matchScore: matchResult.matchScore,
     skillsCount: parsedData.skills.length,
+    analysis: { ...parsedData, ...matchResult, parsedAt: parsedAt.toISOString(), parseError: null },
+    requirements,
   };
 }
 
