@@ -144,8 +144,10 @@ export function ParsedResumeSection({
 }: ParsedResumeProps) {
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const localParsed = parsedResume;
-  const hasCurrentRequirementEvidence = jobRequirements.length > 0 && Boolean(localParsed?.matchDetails && localParsed.matchDetails.length === jobRequirements.length && jobRequirements.every(req => localParsed.matchDetails?.some(detail => detail.evidenceVersion === 2 && detail.requirementId === req.id && detail.requirementName === req.name && detail.requirementType === req.type && detail.isRequired === req.isRequired)));
+  const [fresh, setFresh] = useState<{ analysis: NonNullable<ParsedResumeProps['parsedResume']>; requirements: ParsedResumeProps['jobRequirements'] } | null>(null);
+  const localParsed = fresh?.analysis ?? parsedResume;
+  const currentRequirements = fresh?.requirements ?? jobRequirements;
+  const hasCurrentRequirementEvidence = currentRequirements.length > 0 && Boolean(localParsed?.matchDetails && localParsed.matchDetails.length === currentRequirements.length && currentRequirements.every(req => localParsed.matchDetails?.some(detail => detail.evidenceVersion === 2 && detail.requirementId === req.id && detail.requirementName === req.name && detail.requirementType === req.type && detail.isRequired === req.isRequired)));
 
   const handleParse = async () => {
     setParsing(true);
@@ -153,11 +155,10 @@ export function ParsedResumeSection({
 
     try {
       const result = await parseResumeAction(documentId);
-      if ('error' in result && result.error) {
+      if ('error' in result) {
         setError(result.error);
       } else {
-        // Reload the page to fetch fresh data
-        window.location.reload();
+        setFresh({ analysis: result.analysis, requirements: result.requirements });
       }
     } catch (err) {
       console.error('Failed to parse resume:', err);
@@ -257,9 +258,12 @@ export function ParsedResumeSection({
               </div>
             )}
             <div className="flex-1 min-w-0">
+              {hasCurrentRequirementEvidence && currentRequirements.some(req => req.id.startsWith('written:')) && (
+                <p className="mb-2 text-xs text-slate-500">Based on written job qualifications and requirements. Review the evidence manually.</p>
+              )}
               {(!hasCurrentRequirementEvidence || localParsed.matchScore === null) && (
                 <p role="status" className="mb-3 text-sm font-medium text-slate-600">
-                  {jobRequirements.length === 0 ? 'Not assessed — add structured job requirements before calculating a match.' : 'Not assessed — re-analyze against the current job requirements.'}
+                  {currentRequirements.length === 0 ? 'Not assessed — this job has no usable written or structured qualifications. Add job requirements first.' : 'Not assessed — re-analyze against the current job requirements.'}
                 </p>
               )}
               <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
