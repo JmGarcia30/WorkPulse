@@ -143,7 +143,8 @@ export function ParsedResumeSection({
 }: ParsedResumeProps) {
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [localParsed, setLocalParsed] = useState(parsedResume);
+  const localParsed = parsedResume;
+  const hasCurrentRequirementEvidence = jobRequirements.length > 0 && Boolean(localParsed?.matchDetails && localParsed.matchDetails.length === jobRequirements.length && jobRequirements.every(req => localParsed.matchDetails?.some(detail => detail.requirementId === req.id && detail.requirementName === req.name && detail.requirementType === req.type && detail.isRequired === req.isRequired)));
 
   const handleParse = async () => {
     setParsing(true);
@@ -246,7 +247,7 @@ export function ParsedResumeSection({
         <div className="space-y-5">
           {/* Match Score + Summary */}
           <div className="flex gap-5 items-start">
-            {localParsed.matchScore !== null && (
+            {localParsed.matchScore !== null && hasCurrentRequirementEvidence && (
               <div className="shrink-0">
                 <MatchScoreRing score={localParsed.matchScore} />
                 <p className="mt-1 text-center text-xs font-semibold text-slate-500">
@@ -255,6 +256,11 @@ export function ParsedResumeSection({
               </div>
             )}
             <div className="flex-1 min-w-0">
+              {(!hasCurrentRequirementEvidence || localParsed.matchScore === null) && (
+                <p role="status" className="mb-3 text-sm font-medium text-slate-600">
+                  {jobRequirements.length === 0 ? 'Not assessed — add structured job requirements before calculating a match.' : 'Not assessed — re-analyze against the current job requirements.'}
+                </p>
+              )}
               <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                 AI-Assisted Resume Summary
               </h4>
@@ -272,7 +278,7 @@ export function ParsedResumeSection({
           </div>
 
           {/* Requirement Match Badges */}
-          {localParsed.matchDetails &&
+          {hasCurrentRequirementEvidence && localParsed.matchDetails &&
             localParsed.matchDetails.length > 0 && (
               <div>
                 <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
