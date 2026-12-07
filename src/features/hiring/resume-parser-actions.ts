@@ -7,8 +7,8 @@ import { getDocumentStaffContext } from './document-access';
 import { canManageJobs } from '@/lib/permissions/rbac';
 import { localStorageProvider } from '@/lib/storage';
 import { extractResumeText, type ExtractionResult } from '@/lib/ai/extract-text';
-import { parseResumeWithAI, ResumeParserError } from '@/lib/ai/parse-resume';
-import { scoreCandidateMatch } from '@/lib/ai/match-candidate';
+import { parseResumeWithAI, ResumeParserError, type ParsedResumeData } from '@/lib/ai/parse-resume';
+import { scoreCandidateMatch, type MatchDetail, type JobRequirementInput } from '@/lib/ai/match-candidate';
 import { resolveJobMatchRequirements } from '@/lib/ai/job-match-requirements';
 
 /**
@@ -20,7 +20,7 @@ import { resolveJobMatchRequirements } from '@/lib/ai/job-match-requirements';
 export async function parseResumeAction(
   documentId: string
 ): Promise<
-  | { success: true; matchScore: number | null; skillsCount: number }
+  | { success: true; matchScore: number | null; skillsCount: number; analysis: ParsedResumeData & { matchScore: number | null; matchDetails: MatchDetail[]; parsedAt: string; parseError: null }; requirements: JobRequirementInput[] }
   | { error: string }
 > {
   const user = await getDocumentStaffContext();
@@ -158,8 +158,10 @@ export async function parseResumeAction(
   const matchResult = scoreCandidateMatch(parsedData, requirements, document.application.job.title);
 
   // 6. Upsert parsed resume record
+  const parsedAt = new Date();
   const upsertData = {
     documentId,
+    parsedAt,
     rawText,
     summary: parsedData.summary,
     skills: JSON.parse(JSON.stringify(parsedData.skills)) as unknown as
@@ -196,6 +198,8 @@ export async function parseResumeAction(
     success: true,
     matchScore: matchResult.matchScore,
     skillsCount: parsedData.skills.length,
+    analysis: { ...parsedData, ...matchResult, parsedAt: parsedAt.toISOString(), parseError: null },
+    requirements,
   };
 }
 
