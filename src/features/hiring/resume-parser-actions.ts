@@ -20,7 +20,7 @@ import type { RequirementType } from '@prisma/client';
 export async function parseResumeAction(
   documentId: string
 ): Promise<
-  | { success: true; matchScore: number; skillsCount: number }
+  | { success: true; matchScore: number | null; skillsCount: number }
   | { error: string }
 > {
   const user = await getDocumentStaffContext();
@@ -97,6 +97,8 @@ export async function parseResumeAction(
       },
       update: {
         rawText: '',
+        matchScore: null,
+        matchDetails: [],
         parseError: `${errorCode}: ${userMessage}`,
       },
     });
@@ -141,6 +143,8 @@ export async function parseResumeAction(
       },
       update: {
         rawText,
+        matchScore: null,
+        matchDetails: [],
         parseError: logMessage,
       },
     });
@@ -159,7 +163,7 @@ export async function parseResumeAction(
     })
   );
 
-  const matchResult = scoreCandidateMatch(parsedData, requirements);
+  const matchResult = scoreCandidateMatch(parsedData, requirements, document.application.job.title);
 
   // 6. Upsert parsed resume record
   const upsertData = {

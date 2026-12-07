@@ -1,4 +1,4 @@
-import { RequirementType } from '@prisma/client';
+import type { RequirementType } from '@prisma/client';
 import type { ParsedResumeData } from './parse-resume';
 
 export interface JobRequirementInput {
@@ -17,81 +17,34 @@ export interface MatchDetail {
   matched: boolean;
   confidence: 'high' | 'medium' | 'low';
   evidence: string;
+  evidenceVersion?: 2;
 }
 
 export interface MatchResult {
-  matchScore: number; // 0-100
+  matchScore: number | null; // null means no configured, assessable requirements
   matchDetails: MatchDetail[];
 }
 
-/**
- * Normalize a string for fuzzy matching: lowercase, strip punctuation, collapse whitespace.
- */
+/** Match complete normalized words, not arbitrary substrings or generic partial overlap. */
 function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
-/**
- * Check if a requirement name appears in a list of items using fuzzy substring matching.
- */
+function containsPhrase(item: string, requirement: string): boolean {
+  const haystack = normalize(item);
+  const needle = normalize(requirement);
+  return Boolean(needle && haystack && (' ' + haystack + ' ').includes(' ' + needle + ' '));
+}
+
 function fuzzyIncludes(items: string[], requirementName: string): {
   matched: boolean;
   evidence: string;
   confidence: 'high' | 'medium' | 'low';
 } {
-  const normalizedReq = normalize(requirementName);
-  const normalizedItems = items.map(normalize);
-
-  // Exact match
-  for (let i = 0; i < normalizedItems.length; i++) {
-    if (normalizedItems[i] === normalizedReq) {
-      return {
-        matched: true,
-        evidence: items[i],
-        confidence: 'high',
-      };
-    }
-  }
-
-  // Substring match (requirement is contained in item or vice versa)
-  for (let i = 0; i < normalizedItems.length; i++) {
-    if (
-      normalizedItems[i].includes(normalizedReq) ||
-      normalizedReq.includes(normalizedItems[i])
-    ) {
-      return {
-        matched: true,
-        evidence: items[i],
-        confidence: 'high',
-      };
-    }
-  }
-
-  // Word-level overlap: check if any significant word from the requirement appears
-  const reqWords = normalizedReq.split(' ').filter((w) => w.length > 2);
-  for (let i = 0; i < normalizedItems.length; i++) {
-    const itemWords = normalizedItems[i].split(' ');
-    const matchingWords = reqWords.filter((rw) =>
-      itemWords.some((iw) => iw.includes(rw) || rw.includes(iw))
-    );
-
-    if (matchingWords.length > 0) {
-      const ratio = matchingWords.length / reqWords.length;
-      if (ratio >= 0.5) {
-        return {
-          matched: true,
-          evidence: items[i],
-          confidence: ratio >= 0.8 ? 'high' : 'medium',
-        };
-      }
-    }
-  }
-
-  return { matched: false, evidence: '', confidence: 'low' };
+  const evidence = items.find(item => containsPhrase(item, requirementName));
+  return evidence
+    ? { matched: true, evidence, confidence: 'high' }
+    : { matched: false, evidence: '', confidence: 'low' };
 }
 
 /**
@@ -124,13 +77,12 @@ function matchEducationRequirement(
   req: JobRequirementInput
 ): MatchDetail {
   const reqLower = normalize(req.name);
-
   for (const edu of parsed.education) {
-    const combined = normalize(
-      `${edu.degree} ${edu.fieldOfStudy} ${edu.institution}`
-    );
-
-    if (combined.includes(reqLower) || reqLower.includes(combined)) {
+    const degreeAndField = `${edu.degree} ${edu.fieldOfStudy}`;
+    // A degree level alone cannot satisfy a requirement for a different field.
+    const degreeLevel = normalize(educationDegreeType(edu.degree));
+    if (containsPhrase(degreeAndField, req.name) ||
+        (reqLower !== '' && reqLower === degreeLevel)) {
       return {
         requirementId: req.id,
         requirementName: req.name,
@@ -138,21 +90,6 @@ function matchEducationRequirement(
         isRequired: req.isRequired,
         matched: true,
         confidence: 'high',
-        evidence: `${edu.degree} in ${edu.fieldOfStudy} from ${edu.institution}`,
-      };
-    }
-
-    // Check degree type match
-    const degreeMatch = normalize(educationDegreeType(edu.degree));
-    const reqWords = reqLower.split(' ');
-    if (reqWords.some((w) => degreeMatch.includes(w) && w.length > 3)) {
-      return {
-        requirementId: req.id,
-        requirementName: req.name,
-        requirementType: req.type,
-        isRequired: req.isRequired,
-        matched: true,
-        confidence: 'medium',
         evidence: `${edu.degree} in ${edu.fieldOfStudy}`,
       };
     }
@@ -182,51 +119,52 @@ function educationDegreeType(degree: string): string {
  */
 function matchExperienceRequirement(
   parsed: ParsedResumeData,
-  req: JobRequirementInput
+  req: JobRequirementInput,
+  jobTitle: string,
 ): MatchDetail {
-  // Check if total experience years meet the requirement
-  const yearsMatch = req.name.match(/(\d+)\s*\+?\s*years?/i);
-
-  if (yearsMatch && parsed.totalExperienceYears !== null) {
-    const requiredYears = parseInt(yearsMatch[1], 10);
-    const matched = parsed.totalExperienceYears >= requiredYears;
-
-    return {
-      requirementId: req.id,
-      requirementName: req.name,
-      requirementType: req.type,
-      isRequired: req.isRequired,
-      matched,
-      confidence: matched ? 'high' : 'medium',
-      evidence: matched
-        ? `Candidate has ${parsed.totalExperienceYears} years of experience (requires ${requiredYears}+)`
-        : `Candidate has ${parsed.totalExperienceYears} years (requires ${requiredYears}+)`,
-    };
-  }
-
-  // Check work experience titles for relevant keywords
-  const reqLower = normalize(req.name);
-  const positions = parsed.workExperience.map((w) =>
-    normalize(`${w.position} ${w.description}`)
+  const combined = [req.name, req.description || ''].join(' ');
+  const yearsMatch = combined.match(/(\d+(?:\.\d+)?)\s*\+?\s*years?/i);
+  const rolePhrase = normalize(req.name.replace(/\b\d+(?:\.\d+)?\s*\+?\s*years?\b/gi, ''))
+    .replace(/\b(?:at least|minimum|of|in|as|a|an|relevant|prior|professional|work|experience|required|preferred)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  // Generic years of experience must be evidenced in the target role, not an unrelated profession.
+  const target = rolePhrase || jobTitle;
+  const relevant = parsed.workExperience.filter(w =>
+    containsPhrase(w.position, target) || containsPhrase(w.description, target)
   );
-
-  const result = fuzzyIncludes(positions, reqNameWithoutYears(reqLower));
-
+  const requiredMonths = yearsMatch ? Math.ceil(Number(yearsMatch[1]) * 12) : 0;
+  // Count nonoverlapping dated months only; never substitute AI-estimated total career length.
+  const months = new Set<number>();
+  const now = new Date();
+  const currentMonth = now.getUTCFullYear() * 12 + now.getUTCMonth();
+  function monthIndex(value: string, start: boolean): number | null {
+    if (!start && /^present$/i.test(value.trim())) return currentMonth;
+    const match = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/.exec(value.trim());
+    if (!match) return null;
+    const year = Number(match[1]);
+    if (year < 1900 || year > now.getUTCFullYear()) return null;
+    return year * 12 + (match[2] ? Number(match[2]) - 1 : start ? 11 : 0);
+  }
+  for (const entry of relevant) {
+    const start = monthIndex(entry.startDate, true);
+    const end = monthIndex(entry.endDate, false);
+    if (start === null || end === null || start >= currentMonth) continue;
+    for (let month = start; month < Math.min(end, currentMonth); month++) months.add(month);
+  }
+  const matched = relevant.length > 0 && (!yearsMatch || months.size >= requiredMonths);
   return {
     requirementId: req.id,
     requirementName: req.name,
     requirementType: req.type,
     isRequired: req.isRequired,
-    matched: result.matched,
-    confidence: result.confidence,
-    evidence: result.matched
-      ? `Relevant experience: ${result.evidence}`
-      : 'No matching work experience found',
+    matched,
+    confidence: matched ? 'high' : 'low',
+    evidence: relevant.length === 0
+      ? 'No matching role-specific experience evidenced in the resume'
+      : yearsMatch
+        ? `${months.size} evidenced months in matching roles (requires ${requiredMonths}); verify dates and duties during review`
+        : `Relevant experience: ${relevant.map(w => w.position).filter(Boolean).join(', ') || target}`,
   };
-}
-
-function reqNameWithoutYears(name: string): string {
-  return name.replace(/\d+\s*\+?\s*years?/gi, '').trim();
 }
 
 /**
@@ -283,14 +221,16 @@ function matchOtherRequirement(
 
 /**
  * Score a parsed resume against a list of job requirements.
- * Returns a 0-100 match score and per-requirement details.
+ * Returns a 0-100 evidence match score, or null if no criteria exist.
  */
 export function scoreCandidateMatch(
   parsed: ParsedResumeData,
-  requirements: JobRequirementInput[]
+  requirements: JobRequirementInput[],
+  jobTitle = '',
 ): MatchResult {
+  requirements = requirements.filter(req => normalize(req.name).length > 0);
   if (requirements.length === 0) {
-    return { matchScore: 100, matchDetails: [] };
+    return { matchScore: null, matchDetails: [] };
   }
 
   const matchDetails: MatchDetail[] = requirements.map((req) => {
@@ -300,7 +240,7 @@ export function scoreCandidateMatch(
       case 'EDUCATION':
         return matchEducationRequirement(parsed, req);
       case 'EXPERIENCE':
-        return matchExperienceRequirement(parsed, req);
+        return matchExperienceRequirement(parsed, req, jobTitle);
       case 'CERTIFICATION':
         return matchCertificationRequirement(parsed, req);
       default:
@@ -331,7 +271,8 @@ export function scoreCandidateMatch(
   const matchScore =
     totalWeight > 0
       ? Math.round((matchedWeight / totalWeight) * 100)
-      : 100;
+      : 0;
 
-  return { matchScore: Math.min(100, Math.max(0, matchScore)), matchDetails };
+  const maximum = matchDetails.every(detail => detail.matched && detail.confidence === 'high') ? 100 : 99;
+  return { matchScore: Math.min(maximum, Math.max(0, matchScore)), matchDetails: matchDetails.map(detail => ({ ...detail, evidenceVersion: 2 as const })) };
 }
