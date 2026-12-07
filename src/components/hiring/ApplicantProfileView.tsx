@@ -22,6 +22,7 @@ import { getHiringLifecycle } from '@/features/hiring/lifecycle';
 import { STAGE_CONFIG } from '@/features/hiring/pipeline';
 import { HiringReadinessResult } from '@/features/hiring/readiness';
 import { ApplicationStatus } from '@prisma/client';
+import { resolveJobMatchRequirements } from '@/lib/ai/job-match-requirements';
 
 const VALID_TABS: ApplicantTabKey[] = [
   'overview',
@@ -51,6 +52,8 @@ interface ApplicantProfileViewProps {
       department: string;
       location?: string | null;
       category: 'TEACHING' | 'NON_TEACHING';
+      qualifications?: string | null;
+      requirements?: string | null;
       structuredReqs?: Array<{
         id: string;
         name: string;
@@ -72,6 +75,10 @@ interface ApplicantProfileViewProps {
         skills: unknown;
         education: unknown;
         workExperience: unknown;
+        certifications?: unknown;
+        languages?: unknown;
+        parsedAt?: Date | string;
+        parseError?: string | null;
         totalExperienceYears: number | null;
         matchScore: number | null;
         matchDetails: unknown;
@@ -196,8 +203,8 @@ export function ApplicantProfileView({
           endDate: string;
           description: string;
         }>) || [],
-        certifications: [],
-        languages: [],
+        certifications: (resumeDoc.parsedResume.certifications as string[]) || [],
+        languages: (resumeDoc.parsedResume.languages as string[]) || [],
         totalExperienceYears: resumeDoc.parsedResume.totalExperienceYears,
         matchScore: resumeDoc.parsedResume.matchScore,
         matchDetails: (resumeDoc.parsedResume.matchDetails as Array<{
@@ -209,8 +216,8 @@ export function ApplicantProfileView({
           confidence: 'high' | 'medium' | 'low';
           evidence: string;
         }>) || null,
-        parsedAt: new Date().toISOString(),
-        parseError: null,
+        parsedAt: resumeDoc.parsedResume.parsedAt ? new Date(resumeDoc.parsedResume.parsedAt).toISOString() : new Date().toISOString(),
+        parseError: resumeDoc.parsedResume.parseError ?? null,
       }
     : null;
 
@@ -334,7 +341,7 @@ export function ApplicantProfileView({
               phone={application.applicant.phone}
               appliedAt={application.appliedAt}
               readiness={readiness}
-              structuredReqs={application.job.structuredReqs || []}
+              structuredReqs={resolveJobMatchRequirements(application.job)}
               parsedResume={parsedResume}
               resumeDocumentId={resumeDoc?.id}
               canManageResume={permissions.canManageJobs}
