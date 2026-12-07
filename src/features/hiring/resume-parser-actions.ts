@@ -9,7 +9,7 @@ import { localStorageProvider } from '@/lib/storage';
 import { extractResumeText, type ExtractionResult } from '@/lib/ai/extract-text';
 import { parseResumeWithAI, ResumeParserError } from '@/lib/ai/parse-resume';
 import { scoreCandidateMatch } from '@/lib/ai/match-candidate';
-import type { RequirementType } from '@prisma/client';
+import { resolveJobMatchRequirements } from '@/lib/ai/job-match-requirements';
 
 /**
  * Parse a resume document using AI and store structured results.
@@ -153,15 +153,7 @@ export async function parseResumeAction(
   }
 
   // 5. Score against job requirements
-  const requirements = document.application.job.structuredReqs.map(
-    (req) => ({
-      id: req.id,
-      name: req.name,
-      type: req.type as RequirementType,
-      description: req.description,
-      isRequired: req.isRequired,
-    })
-  );
+  const requirements = resolveJobMatchRequirements(document.application.job);
 
   const matchResult = scoreCandidateMatch(parsedData, requirements, document.application.job.title);
 
