@@ -24,6 +24,7 @@ interface MatchDetail {
   matched: boolean;
   confidence: 'high' | 'medium' | 'low';
   evidence: string;
+  evidenceVersion?: number;
 }
 
 interface ParsedResumeProps {
@@ -144,7 +145,7 @@ export function ParsedResumeSection({
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const localParsed = parsedResume;
-  const hasCurrentRequirementEvidence = jobRequirements.length > 0 && Boolean(localParsed?.matchDetails && localParsed.matchDetails.length === jobRequirements.length && jobRequirements.every(req => localParsed.matchDetails?.some(detail => detail.requirementId === req.id && detail.requirementName === req.name && detail.requirementType === req.type && detail.isRequired === req.isRequired)));
+  const hasCurrentRequirementEvidence = jobRequirements.length > 0 && Boolean(localParsed?.matchDetails && localParsed.matchDetails.length === jobRequirements.length && jobRequirements.every(req => localParsed.matchDetails?.some(detail => detail.evidenceVersion === 2 && detail.requirementId === req.id && detail.requirementName === req.name && detail.requirementType === req.type && detail.isRequired === req.isRequired)));
 
   const handleParse = async () => {
     setParsing(true);
@@ -301,7 +302,7 @@ export function ParsedResumeSection({
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {localParsed.skills.map((skill, i) => {
-                  const isMatched = localParsed.matchDetails?.some(
+                  const isMatched = hasCurrentRequirementEvidence && localParsed.matchDetails?.some(
                     (d) =>
                       d.matched &&
                       d.requirementType === 'SKILL' &&
